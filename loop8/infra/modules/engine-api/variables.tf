@@ -109,6 +109,18 @@ variable "supabase_secret_id" {
   default     = ""
 }
 
+variable "anthropic_secret_id" {
+  description = "Name of the secret that holds the Anthropic API key. The worker and the extract Lambda read it at run time, only the name is stored here. Empty leaves the setting out"
+  type        = string
+  default     = ""
+}
+
+variable "extract_secret_arns" {
+  description = "ARNs of the secrets the extract role may read, and nothing else. Empty gives the role no secret access"
+  type        = list(string)
+  default     = []
+}
+
 variable "index_artifact_key" {
   description = "Key of the gzipped index artifact in the jobs bucket. Empty leaves the setting out"
   type        = string

@@ -80,3 +80,29 @@ run "read_policy_has_one_action_on_the_module_secrets" {
     error_message = "One resource per secret the module creates, and no wildcard"
   }
 }
+
+run "supabase_and_anthropic_secrets_are_created_empty_with_one_resource_each" {
+  command = plan
+
+  variables {
+    secret_names      = ["supabase", "anthropic"]
+    reader_role_names = ["mavenscout-engine-titan-invoke"]
+  }
+
+  assert {
+    condition     = aws_secretsmanager_secret.this["anthropic"].name == "mavenscout/anthropic" && aws_secretsmanager_secret.this["supabase"].name == "mavenscout/supabase"
+    error_message = "Both names must start with mavenscout/ because the apply role is scoped to it"
+  }
+
+  assert {
+    condition     = length(keys(aws_secretsmanager_secret.this)) == 2
+    error_message = "Only the two containers are created, with no secret version"
+  }
+
+  # The mock gives every secret the same ARN, so the check is that the policy covers the ARNs of the
+  # secrets of the module and nothing else, not how many there are.
+  assert {
+    condition     = one(data.aws_iam_policy_document.read[0].statement).resources == toset([for s in aws_secretsmanager_secret.this : s.arn]) && alltrue([for r in one(data.aws_iam_policy_document.read[0].statement).resources : r != "*"])
+    error_message = "The read policy covers the ARNs of the module secrets and uses no wildcard"
+  }
+}

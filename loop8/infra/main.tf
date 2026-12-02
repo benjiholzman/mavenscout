@@ -62,12 +62,14 @@ module "engine_api" {
   worker_profile_model_ids = var.worker_profile_model_ids
   profile_prefix           = "us"
   profile_regions          = var.invoke_profile_regions
-  secret_arns              = [module.engine_secrets.secret_arns["supabase"]]
+  secret_arns              = [module.engine_secrets.secret_arns["supabase"], module.engine_secrets.secret_arns["anthropic"]]
   supabase_secret_id       = module.engine_secrets.secret_ids["supabase"]
+  anthropic_secret_id      = module.engine_secrets.secret_ids["anthropic"]
   index_artifact_key       = var.index_artifact_key
   engine_mode              = var.engine_mode
 
-  # The extract Lambda may call this model and nothing else
+  # The extract Lambda may call this model and read the Anthropic secret, and nothing else
+  extract_secret_arns       = [module.engine_secrets.secret_arns["anthropic"]]
   extract_model             = var.extract_model
   extract_profile_model_ids = var.extract_profile_model_ids
   extract_memory_mb         = var.extract_memory_mb
@@ -84,7 +86,7 @@ module "engine_secrets" {
   source = "./modules/engine-secrets"
 
   name_prefix  = "mavenscout"
-  secret_names = ["supabase"]
+  secret_names = ["supabase", "anthropic"]
 
   # The engineers assume this role, so they read the secrets through it
   reader_role_names = [module.bedrock_invoke.role_name]

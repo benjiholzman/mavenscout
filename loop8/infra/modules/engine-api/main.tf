@@ -122,14 +122,24 @@ locals {
   ])
 }
 
-# The extract role has logs, the extraction model and one counter key of the jobs table, and nothing
-# else: no bucket, no queue, no secret. The counter keys start with DAY#extract-, so the role cannot
-# touch a job item or the daily job counter.
+# The extract role has logs, the extraction model, the named secrets (the Anthropic key, none when the
+# list is empty) and one counter key of the jobs table, and nothing else: no bucket, no queue. The
+# counter keys start with DAY#extract-, so the role cannot touch a job item or the daily job counter.
 data "aws_iam_policy_document" "extract" {
   statement {
     sid       = "Logs"
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
     resources = ["${aws_cloudwatch_log_group.extract.arn}:*"]
+  }
+
+  dynamic "statement" {
+    for_each = length(var.extract_secret_arns) > 0 ? [1] : []
+
+    content {
+      sid       = "ReadAnthropicKey"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = var.extract_secret_arns
+    }
   }
 
   dynamic "statement" {
@@ -305,6 +315,7 @@ resource "aws_lambda_function" "worker" {
       ENGINE_VARIANT = "A"
       },
       var.supabase_secret_id != "" ? { SUPABASE_SECRET_ID = var.supabase_secret_id } : {},
+      var.anthropic_secret_id != "" ? { ANTHROPIC_SECRET_ID = var.anthropic_secret_id } : {},
       var.index_artifact_key != "" ? { INDEX_ARTIFACT_S3_KEY = var.index_artifact_key } : {},
       var.engine_mode != "" ? { ENGINE = var.engine_mode } : {},
     )
@@ -321,7 +332,7 @@ resource "aws_lambda_function" "extract" {
   #checkov:skip=CKV_AWS_115:reserved concurrency would take from the account limit, the route throttling and the daily cap bound the load
   #checkov:skip=CKV_AWS_116:a failed call is returned to the caller, which falls back to the keyword extractor, so there is nothing to dead letter
   #checkov:skip=CKV_AWS_117:the function calls AWS services only, a VPC adds cost and no protection here
-  #checkov:skip=CKV_AWS_173:environment variables hold a table name and a model id, not secrets
+  #checkov:skip=CKV_AWS_173:environment variables hold a table name, a model id and a secret name, not secret values
   #checkov:skip=CKV_AWS_272:code signing is not used in the POC
   function_name    = "${var.name_prefix}-extract"
   role             = aws_iam_role.extract.arn
@@ -337,6 +348,7 @@ resource "aws_lambda_function" "extract" {
       JOBS_TABLE = var.table_name
       },
       var.extract_model != "" ? { EXTRACT_MODEL = var.extract_model } : {},
+      var.anthropic_secret_id != "" ? { ANTHROPIC_SECRET_ID = var.anthropic_secret_id } : {},
     )
   }
 
