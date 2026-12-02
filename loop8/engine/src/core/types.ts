@@ -51,6 +51,10 @@ export interface Usage {
   /** On the components record: candidates of this run whose Fit is more than COMPONENT_MISMATCH_POINTS
    *  (stage2/run-stage2.ts) above the highest or below the lowest non-null component. Not a call count. */
   componentMismatch?: number
+  /** On the components record: candidates of this run whose regional score of 80 or more was set to 0
+   *  because the evidence they were judged on did not contain the words the model relied on
+   *  (stage2/components.ts). Not a call count. */
+  regionalLowered?: number
 }
 
 export interface PhaseRecord extends Usage {

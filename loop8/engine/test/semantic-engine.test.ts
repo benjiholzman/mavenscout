@@ -289,6 +289,8 @@ function fakeModel(opts: {
   fits?: Record<string, number>
   /** The components call reply by profile: components, a thrown error or invalid text. defaultComps otherwise. */
   components?: Record<string, FitComponents | 'fail' | 'invalid'>
+  /** Profiles whose components reply has no regional_evidence, so a regional score of 80 or more has no support. */
+  noQuote?: string[]
 } = {}): FakeModel {
   const fitCalls: TextRequest[] = []
   const componentsCalls: TextRequest[] = []
@@ -312,7 +314,9 @@ function fakeModel(opts: {
         const c = opts.components?.[profileOf(req)] ?? defaultComps
         if (c === 'fail') throw new Error('MODEL-ERROR-TEXT')
         if (c === 'invalid') return { text: 'MODEL-ERROR-TEXT', inputTokens: 140, outputTokens: 8 }
-        return { text: JSON.stringify(c), inputTokens: 140, outputTokens: 8 }
+        // The quote is the evidence text of the profile, so a high regional score is supported unless the test says not.
+        const id = profileOf(req)
+        return { text: JSON.stringify({ ...c, regional_evidence: opts.noQuote?.includes(id) ? null : `EV-${id}` }), inputTokens: 140, outputTokens: 8 }
       }
       summaryCalls.push(req)
       if (opts.failSummary) throw new Error('MODEL-ERROR-TEXT')
@@ -351,7 +355,7 @@ test('stage 2: modelIds carry fit and text model ids, promptVersion combines the
   const e = stage2(m, { fitModelId: 'fit-x', textModelId: 'text-y' })
   assert.deepEqual(e.modelIds, { embed: 'fake-embed-1', fit: 'fit-x', text: 'text-y', index: 'idx-1' })
   assert.equal(e.promptVersion, `${FIT_PROMPT_VERSION}+${COMPONENTS_PROMPT_VERSION}+${SUMMARY_PROMPT_VERSION}`)
-  assert.equal(e.promptVersion, 'fit-v2+components-v2+summary-v2')
+  assert.equal(e.promptVersion, 'fit-v2+components-v3+summary-v2')
   const d = stage2(m)
   assert.equal(d.modelIds.fit, loadSettings({}).fitModel)
   assert.equal(d.modelIds.text, loadSettings({}).textModel)
@@ -1195,6 +1199,29 @@ test('stage 2: with work places, the regional_experience reply is kept and the p
   const judged = out.results.filter((r) => r.fit_components)
   assert.equal(judged.length, 2)
   for (const r of judged) assert.deepEqual(r.fit_components, comps(70, 75, 90))
+})
+
+test('stage 2: a regional score of 80 or more without support in the evidence is set to 0, counted, and costs one more call', async () => {
+  const all = Object.fromEntries(ids5.map((id) => [id, comps(70, 75, 95)]))
+  const m = fakeModel({ components: all, noQuote: ['p1'] })
+  const out = await runEngine(job5, stage2(m, { extraction: placesExtraction(['Kenya']) }), io5({ fitCap: 2, summaryCount: 0 }))
+  const byId = (id: string) => out.results.find((r) => r.profile_id === id)?.fit_components
+  assert.deepEqual(byId('p1'), comps(70, 75, 0))
+  assert.deepEqual(byId('p2'), comps(70, 75, 95))
+  assert.deepEqual(m.componentsCalls.map(profileOf).sort(), ['p1', 'p1', 'p2'])
+  const c = componentsRecord(out)
+  assert.equal(c?.regionalLowered, 1)
+  assert.equal(c?.calls, 2)
+  assert.equal(c?.componentsMissing, 0)
+  // No quote text reaches the record or the result.
+  assert.ok(!JSON.stringify(out.record).includes('EV-p1') && !JSON.stringify(out.results).includes('EV-p1'))
+  // With every quote present nothing is lowered, and with no places the guard does not apply.
+  const ok = await runEngine(job5, stage2(fakeModel({ components: all }), { extraction: placesExtraction(['Kenya']) }), io5({ fitCap: 2, summaryCount: 0 }))
+  assert.equal(componentsRecord(ok)?.regionalLowered, 0)
+  const none = fakeModel({ components: all, noQuote: ['p1', 'p2'] })
+  const noPlaces = await runEngine(job5, stage2(none, { extraction: placesExtraction([]) }), io5({ fitCap: 2, summaryCount: 0 }))
+  assert.equal(none.componentsCalls.length, 2)
+  assert.equal(componentsRecord(noPlaces)?.regionalLowered, 0)
 })
 
 test('stage 2: the mismatch count uses regional_experience after it is set to null', async () => {
