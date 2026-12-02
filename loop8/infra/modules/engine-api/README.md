@@ -15,11 +15,11 @@ The worker role may call the models named in `worker_model_ids` (directly) and `
 
 ## Access of the extract Lambda
 
-The extract role has three statements and nothing else: logs, `bedrock:InvokeModel` on the models in `extract_profile_model_ids` (through the inference profile, with the profile and the model in each of `profile_regions`), and `dynamodb:UpdateItem` on the jobs table limited to the keys `DAY#extract-*`, which is the daily extraction counter. It has no bucket, queue or secret access, and with `extract_profile_model_ids` empty it has no model access. `extract_model` becomes `EXTRACT_MODEL` on the extract Lambda only. The role is listed in `worker_role_names` of the module `cost-guard`, so the 150% budget cut applies to it.
+The extract role has three statements, or four when `extract_secret_arns` is not empty, and nothing else: logs, `bedrock:InvokeModel` on the models in `extract_profile_model_ids` (through the inference profile, with the profile and the model in each of `profile_regions`), and `dynamodb:UpdateItem` on the jobs table limited to the keys `DAY#extract-*`, which is the daily extraction counter, and `secretsmanager:GetSecretValue` on the ARNs in `extract_secret_arns` (the Anthropic key, statement `ReadAnthropicKey`). It has no bucket or queue access and no other secret access, and with `extract_profile_model_ids` empty it has no model access. `extract_model` becomes `EXTRACT_MODEL` on the extract Lambda only. The role is listed in `worker_role_names` of the module `cost-guard`, so the 150% budget cut applies to it.
 
 ## Settings
 
-`fit_model`, `text_model` and `embed_model` become the environment of the api, which gives them to every job. `supabase_secret_id` and `index_artifact_key` become the environment of the worker. An empty value leaves the variable out. `engine_mode` (empty, `stub` or `semantic`) becomes `ENGINE` on the worker and never on the api. Empty leaves `ENGINE` out, so the worker runs the stub. With `semantic` every job calls Titan V2 and the Fit and text models, and the worker needs the index key and the Supabase secret.
+`fit_model`, `text_model` and `embed_model` become the environment of the api, which gives them to every job. `supabase_secret_id` and `index_artifact_key` become the environment of the worker, and `anthropic_secret_id` becomes `ANTHROPIC_SECRET_ID` on the worker and on the extract Lambda, never on the api. An empty value leaves the variable out. `engine_mode` (empty, `stub` or `semantic`) becomes `ENGINE` on the worker and never on the api. Empty leaves `ENGINE` out, so the worker runs the stub. With `semantic` every job calls Titan V2 and the Fit and text models, and the worker needs the index key and the Supabase secret.
 
 ## Alarms
 
