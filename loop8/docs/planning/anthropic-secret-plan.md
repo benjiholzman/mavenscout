@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Plan written on 2026-12-02. Not built yet |
+| Status | Applied on 2026-12-02 (pull request 96) and the key uploaded. Checked read only (section 8) |
 | Phase | P3 (model access, a prerequisite to measure other models) |
 | Task | Create the secret that will hold the customer's Anthropic API key, and let the worker and the extract Lambda read it, without the key ever passing through the repository, the pipeline, the Terraform state or a chat |
 | Owner | Guillermo Sandoval |
@@ -71,3 +71,16 @@ Not built here: any engine code, a model change, a spending limit, the fallback 
 5. Run the read only checks of criterion 5 with the AWS login, update the runbook and write section 8.
 6. The project lead uploads the key and the check of criterion 6 is run.
 7. Then the plan of the second pull request, the Anthropic provider of the engine.
+
+## 8. Build record
+
+Built on 2026-12-02 on branch `feature/94-anthropic-secret`, as planned in section 3, and merged as pull request 96. The pull request of the regional guard (95) was merged first, and its apply did not touch this change.
+
+1. Terraform: the secret `mavenscout/anthropic`, the new read statement of the extract role, the secret in the worker statement, `ANTHROPIC_SECRET_ID` on the worker and the extract function, and the module policy of the engineers with both secrets. Tests: `engine-secrets` 6 of 6 and `engine-api` 21 of 21, `terraform fmt -check` and `terraform validate`. The Checkov check of the pipeline passed.
+2. The plan of the pipeline was 1 to add, 5 to change in place and 0 to destroy, as expected, with no secret version in it. The apply finished with `Apply complete! Resources: 1 added, 5 changed, 0 destroyed.`
+3. Read only checks after the apply, with the session of the MavenScout account:
+   1. The secret existed with no version and carried the funding tag.
+   2. A policy simulation of `secretsmanager:GetSecretValue` gave: worker role, allowed on the Anthropic secret and on the Supabase secret. Extract role, allowed on the Anthropic secret and `implicitDeny` on the Supabase secret.
+   3. The names of the environment variables: `ANTHROPIC_SECRET_ID` is on the worker and on the extract function and not on the api. No value was read.
+4. The project lead uploaded the key with `loop8/infra/scripts/put-secret.sh mavenscout/anthropic ANTHROPIC_API_KEY`. The check without showing the value: one version with the stage `AWSCURRENT`, one key called `ANTHROPIC_API_KEY`, not empty, with the prefix of an Anthropic key and with no spaces or line breaks.
+5. Smoke test, outside the repository: one call of 18 input tokens and 4 output tokens to `claude-haiku-5-5` and to `claude-sonnet-5-5`, both answered, for about $0.00008 in total (an estimate from the published prices). Nothing in the engine reads the key yet. `model-router-plan.md` adds the code that does.
