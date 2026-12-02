@@ -393,3 +393,84 @@ run "extract_alarms_notify_the_alerts_topic" {
     error_message = "The duration alarm must fire below the extract timeout"
   }
 }
+
+run "worker_reads_every_secret_it_is_given_and_no_other" {
+  command = plan
+
+  variables {
+    secret_arns = [
+      "arn:aws:secretsmanager:us-east-1:000000000000:secret:mavenscout/supabase-abc123",
+      "arn:aws:secretsmanager:us-east-1:000000000000:secret:mavenscout/anthropic-def456",
+    ]
+  }
+
+  assert {
+    condition     = [for s in data.aws_iam_policy_document.worker.statement : s.resources if s.sid == "ReadEngineSecrets"][0] == toset(var.secret_arns)
+    error_message = "The worker reads exactly the two secrets it is given"
+  }
+
+  assert {
+    condition     = [for s in data.aws_iam_policy_document.worker.statement : s.actions if s.sid == "ReadEngineSecrets"][0] == toset(["secretsmanager:GetSecretValue"])
+    error_message = "The only secret action is GetSecretValue"
+  }
+}
+
+run "extract_role_reads_only_the_named_secret" {
+  command = plan
+
+  variables {
+    extract_secret_arns = ["arn:aws:secretsmanager:us-east-1:000000000000:secret:mavenscout/anthropic-def456"]
+  }
+
+  assert {
+    condition     = toset([for s in data.aws_iam_policy_document.extract.statement : s.sid]) == toset(["Logs", "ReadAnthropicKey", "ExtractDailyCounter"])
+    error_message = "The extract role gains one statement, the secret read, and nothing else"
+  }
+
+  assert {
+    condition     = [for s in data.aws_iam_policy_document.extract.statement : s.actions if s.sid == "ReadAnthropicKey"][0] == toset(["secretsmanager:GetSecretValue"])
+    error_message = "The secret statement must allow only secretsmanager:GetSecretValue"
+  }
+
+  assert {
+    condition     = [for s in data.aws_iam_policy_document.extract.statement : s.resources if s.sid == "ReadAnthropicKey"][0] == toset(var.extract_secret_arns)
+    error_message = "The extract role reads the named secret and no other, with no wildcard"
+  }
+
+  assert {
+    condition     = alltrue([for s in data.aws_iam_policy_document.extract.statement : !anytrue([for a in s.actions : startswith(a, "s3:") || startswith(a, "sqs:") || a == "dynamodb:GetItem" || a == "dynamodb:PutItem" || a == "dynamodb:Query"])])
+    error_message = "The extract role still has no bucket, queue or job item access"
+  }
+
+  assert {
+    condition     = alltrue([for s in data.aws_iam_policy_document.api.statement : !anytrue([for a in s.actions : startswith(a, "secretsmanager:")])])
+    error_message = "The api role still has no secret access"
+  }
+}
+
+run "anthropic_setting_reaches_the_worker_and_the_extract_function_only" {
+  command = plan
+
+  variables {
+    anthropic_secret_id = "mavenscout/anthropic"
+  }
+
+  assert {
+    condition     = aws_lambda_function.worker.environment[0].variables["ANTHROPIC_SECRET_ID"] == "mavenscout/anthropic" && aws_lambda_function.extract.environment[0].variables["ANTHROPIC_SECRET_ID"] == "mavenscout/anthropic"
+    error_message = "The worker and the extract function need the secret name"
+  }
+
+  assert {
+    condition     = !contains(keys(aws_lambda_function.api.environment[0].variables), "ANTHROPIC_SECRET_ID")
+    error_message = "The api never reads the key, so it does not get the name"
+  }
+}
+
+run "anthropic_setting_is_left_out_when_empty" {
+  command = plan
+
+  assert {
+    condition     = !contains(keys(aws_lambda_function.worker.environment[0].variables), "ANTHROPIC_SECRET_ID") && !contains(keys(aws_lambda_function.extract.environment[0].variables), "ANTHROPIC_SECRET_ID")
+    error_message = "With no secret name neither function gets the setting"
+  }
+}

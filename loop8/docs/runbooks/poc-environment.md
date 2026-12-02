@@ -195,6 +195,27 @@ aws secretsmanager get-secret-value --profile mavenscout-titan --region $AWS_REG
   --secret-id mavenscout/supabase --query SecretString --output text | jq 'keys'
 ```
 
+### B2a. Secret for the Anthropic API key
+
+Created empty by Terraform (module `engine-secrets`), named `mavenscout/anthropic` (issue 94). The value is one JSON object with one key, `ANTHROPIC_API_KEY`, the customer's key for the Anthropic API. It is never pasted into chat, tickets or this repo, and never goes through Terraform, the plan or the state. The person who holds the key runs the script in a normal terminal, so the hidden prompt works, with the MavenScout session active:
+
+```bash
+loop8/infra/scripts/put-secret.sh mavenscout/anthropic ANTHROPIC_API_KEY
+```
+
+Check without showing the value:
+
+```bash
+aws secretsmanager describe-secret --region $AWS_REGION --secret-id mavenscout/anthropic \
+  --query '[Name,LastChangedDate]'
+aws secretsmanager get-secret-value --profile mavenscout-titan --region $AWS_REGION \
+  --secret-id mavenscout/anthropic --query SecretString --output text | jq 'keys'
+```
+
+Who can read it: the worker role and the extract role, each by the name of this secret and nothing else (the extract role has no other secret access), and the engineers through the role `mavenscout-engine-titan-invoke`, because the policy `mavenscout-engine-secrets-read` covers every secret of the module. The Lambdas get the secret name in `ANTHROPIC_SECRET_ID`. No code reads it until the engine pull request that adds the Anthropic provider.
+
+Two things to keep in mind. Calls made with this key leave AWS, so the AWS budget actions do not see their cost: the only limit is the prepaid balance of the customer's Anthropic account. At the decommissioning, revoke the key in the Anthropic console and delete the secret with the other POC resources.
+
 ### B3. Bedrock smoke test
 
 One call to each chosen model, recording tokens and latency. This is step 5 of the blueprint. Luna and Sol are third-party models sold through AWS Marketplace, so the first call from the account may create the Marketplace subscription. Run it with the admin role for that reason.
@@ -601,11 +622,15 @@ Then re-run the tagging check: it must return no rows. Quota increases and the M
 | HTTP API with `POST /jobs` and `GET /jobs/{id}`, the `$default` stage with throttling (5 per second, burst 10) and the Lambda invoke permission | `mavenscout-engine-api` | us-east-1 | 2026-11-18, Terraform apply by the pipeline, second run | URL read with `aws apigatewayv2 get-apis`, not recorded here |
 | Secrets Manager secret with the Supabase values `SUPABASE_URL` and `SUPABASE_ANON_KEY` (the anon key is the public publishable key) | `mavenscout/supabase` | us-east-1 | 2026-11-18, container by Terraform (PR 47), value uploaded by hand with `loop8/infra/scripts/put-secret.sh` | `SUPABASE_DB_URL` not set, not needed so far. Values are not recorded here |
 | Lambda function for the extraction of the job description, Node 22, 25 s and 512 MB, with its role and its log group (14 days) | `mavenscout-engine-extract`, `mavenscout-engine-extract-role`, `/aws/lambda/mavenscout-engine-extract` | us-east-1 | 2026-11-23, Terraform apply by the pipeline (issue 86, pending apply) | The code is `loop8/engine/src/extract/` |
-| Extract role statements: logs, `bedrock:InvokeModel` on Nova Pro through the `us.` profile (the profile and the model in us-east-1, us-east-2 and us-west-2) and `dynamodb:UpdateItem` on the jobs table limited to the keys `DAY#extract-*`. No bucket, queue or secret access | inline policy `mavenscout-engine-extract` | global | 2026-11-23, Terraform apply by the pipeline (issue 86, pending apply) | Nova Pro is temporary while Sol is blocked. A change of model is `extract_model` and `extract_profile_model_ids` |
+| Extract role statements: logs, `bedrock:InvokeModel` on Nova Pro through the `us.` profile (the profile and the model in us-east-1, us-east-2 and us-west-2) and `dynamodb:UpdateItem` on the jobs table limited to the keys `DAY#extract-*`. No bucket or queue access, and one secret read (see the `ReadAnthropicKey` row) | inline policy `mavenscout-engine-extract` | global | 2026-11-23, Terraform apply by the pipeline (issue 86, pending apply) | Nova Pro is temporary while Sol is blocked. A change of model is `extract_model` and `extract_profile_model_ids` |
 | API route `POST /extract` to the extract Lambda, its invoke permission and its own throttling (1 per second, burst 3, estimates) on the `$default` stage | on `mavenscout-engine-api` | us-east-1 | 2026-11-23, Terraform apply by the pipeline (issue 86, pending apply) | Daily cap of 300 extractions in the Lambda, counted in the jobs table under `DAY#extract-<day>` |
 | CloudWatch alarms on the extract Lambda (errors, and a duration above 20 seconds) and on Bedrock throttles for Nova Pro (profile id and model id). All notify the alerts topic | `mavenscout-engine-extract-errors`, `...-extract-duration`, `mavenscout-engine-throttles-us.amazon.nova-pro-v1-0`, `...-throttles-amazon.nova-pro-v1-0` | us-east-1 | 2026-11-23, Terraform apply by the pipeline (issue 86, pending apply) | Four alarms, about 0.10 dollars a month each (estimate) |
 | Budget action at 150% of actual spend now lists the extract role next to the worker role | on `mavenscout-engine-monthly` | global | 2026-11-23, Terraform apply by the pipeline (issue 86, pending apply) | The plan of pull request 87 shows it as an update in place |
 | IAM policy that allows `secretsmanager:GetSecretValue` on `mavenscout/supabase` only, attached to `mavenscout-engine-titan-invoke` | `mavenscout-engine-secrets-read` | global | 2026-11-19, Terraform apply by the pipeline (pull request 52) | Not attached to `Loop8-ReadOnly`, see B2 |
+| Secrets Manager secret for the Anthropic API key, created empty | `mavenscout/anthropic` | us-east-1 | 2026-12-02, container by Terraform (issue 94, pending apply), value uploaded by hand with `loop8/infra/scripts/put-secret.sh` | No version until the project lead uploads the key. The value is never recorded here, see B2a |
+| Worker role statement `ReadEngineSecrets` lists `mavenscout/anthropic` next to `mavenscout/supabase`, and the setting `ANTHROPIC_SECRET_ID` (the secret name) is added to the worker and to the extract Lambda | inline policy `mavenscout-engine-worker`, `mavenscout-engine-worker`, `mavenscout-engine-extract` | us-east-1 | 2026-12-02, Terraform apply by the pipeline (issue 94, pending apply) | No code reads the setting yet. The worker and the extract Lambda are not restarted by the change |
+| Extract role statement `ReadAnthropicKey` (`secretsmanager:GetSecretValue` on `mavenscout/anthropic` only). The role then has four statements: logs, the model, the key and the counter | inline policy `mavenscout-engine-extract` | global | 2026-12-02, Terraform apply by the pipeline (issue 94, pending apply) | No other secret, bucket or queue access |
+| The read policy of the engineers also lists `mavenscout/anthropic` | `mavenscout-engine-secrets-read` | global | 2026-12-02, Terraform apply by the pipeline (issue 94, pending apply) | Updated in place, still one action and no wildcard |
 
 ## Change log
 
@@ -628,3 +653,4 @@ Then re-run the tagging check: it must return no rows. Quota increases and the M
 | 2026-11-21 | Project lead: index rebuilt with the six ToR 05 individuals under their database ids (version `13d7674312434864`), uploaded under a versioned key, and the worker key changed in Terraform (issue 71) |
 | 2026-11-22 | Project lead: worker code updated with the new summary prompt and checks, applied by the pipeline (pull request 79). No resource changed |
 | 2026-11-23 | Project lead: the extract Lambda, its role, the route `POST /extract`, its throttling, its alarms and the extract role in the 150% budget cut are recorded in the inventory as pending apply (issue 86) |
+| 2026-12-02 | Project lead: the secret `mavenscout/anthropic` and its read access are recorded in the inventory as pending apply (issue 94) |
