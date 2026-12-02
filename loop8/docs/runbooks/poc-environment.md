@@ -278,6 +278,24 @@ aws bedrock-runtime converse --region us-east-1 --profile mavenscout-titan \
   --query 'output.message.content[0].text'
 ```
 
+### B3d. Switching the models between Nova and Claude
+
+The engine sends each model call to Bedrock or to the Anthropic API by the model id: an id that starts with `claude-` goes to Anthropic, any other goes to Bedrock (plan `loop8/docs/planning/model-router-plan.md`). The key is in the secret `mavenscout/anthropic` (B2a). Each role has a Nova model and a Claude model that stand in for each other:
+
+| Role | Terraform variable | Nova model | Claude model |
+|---|---|---|---|
+| Fit and components | `engine_fit_model` | `us.amazon.nova-lite-v1:0` | `claude-haiku-5-5` |
+| Summaries | `engine_text_model` | `us.amazon.nova-pro-v1:0` | `claude-sonnet-5-5` |
+| Extraction | `extract_model` | `us.amazon.nova-pro-v1:0` | `claude-sonnet-5-5` |
+
+Today the engine runs on Nova: Nova Lite for Fit and components, and for summaries, and Nova Pro for extraction. The summaries use Nova Lite and not Nova Pro because the worker role is only allowed Nova Lite (`worker_profile_model_ids`).
+
+To switch, one small pull request changes the defaults of the three variables in `loop8/infra/variables.tf`. No IAM change is needed for the Claude ids, because the worker role and the extract role already read the secret. To go back, the same three variables with the Nova ids. Before the first switch:
+
+1. Lower the daily job limits in `loop8/engine/src/shared/limits.ts` and decide whether a call that fails on Anthropic falls back to Nova. The AWS budget actions do not see the Anthropic spending, and the balance of the customer's Anthropic account is the only limit.
+2. Run `npm run baseline` before and after, with approval for each live run, and record the result.
+3. Record the change in the inventory and the change log the same day.
+
 ### B4. Unblock Claude Haiku and Sonnet (optional, in parallel)
 
 The Claude models are no longer in the plan (Titan V2, GPT-6 Luna and GPT-6 Sol are confirmed), so this is optional and only needed for a later comparison. Both steps act on behalf of the customer's account, so they need the customer's agreement through the project manager.
@@ -655,3 +673,4 @@ Then re-run the tagging check: it must return no rows. Quota increases and the M
 | 2026-11-23 | Project lead: the extract Lambda, its role, the route `POST /extract`, its throttling, its alarms and the extract role in the 150% budget cut are recorded in the inventory as pending apply (issue 86) |
 | 2026-12-02 | Project lead: the secret `mavenscout/anthropic` and its read access are recorded in the inventory as pending apply (issue 94) |
 | 2026-12-02 | Project lead: pull request 96 applied (1 added, 5 changed, 0 destroyed). Read only checks passed: the secret had no version, the worker role reads it and the Supabase secret, the extract role reads only it, and the setting is on the worker and the extract function and not on the api. The key was uploaded with `put-secret.sh` and checked without showing it |
+| 2026-12-02 | Project lead: the engine can call Claude Haiku 5.5 and Sonnet 5.5 through the Anthropic API by model id, and B3d describes how to switch the models. The settings stay on Nova. No resource changes |
