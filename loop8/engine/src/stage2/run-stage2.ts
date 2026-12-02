@@ -372,11 +372,14 @@ export async function runStage2(items: Stage2Item[], ctx: EngineContext, o: Stag
   // places there is nothing to judge regional experience on, so it is null whatever the model replied.
   // With work places a null reply means the evidence shows no work there, so it is stored as 0.
   const workPlaces = o.workPlaces
+  // Candidates whose regional score of 80 or more had no support in the evidence and was set to 0.
+  let regionalLowered = 0
   const regionalOf = (v: number | null): number | null => (workPlaces.length === 0 ? null : v ?? 0)
   const judgeParts = async (s: Scored): Promise<void> => {
     try {
       const out = await judgeComponents(compModel, settings.fitModel, { ...(s.fitInput as FitInput), workPlaces }, o.callOptions)
       components.set(s.result.profile_id, { ...out.components, regional_experience: regionalOf(out.components.regional_experience) })
+      if (out.regionalLowered) regionalLowered++
       compUsage.tokensIn += out.inputTokens
       compUsage.tokensOut += out.outputTokens
     } catch (err) {
@@ -412,7 +415,7 @@ export async function runStage2(items: Stage2Item[], ctx: EngineContext, o: Stag
   const compCalls = componentTargets.length - compSkipped
   ctx.record('components', {
     durationMs: compEnd - windowStart, calls: compCalls, ...compUsage, ...compStats, skipped: compSkipped,
-    componentsMissing: compCalls - components.size, componentMismatch,
+    componentsMissing: compCalls - components.size, componentMismatch, regionalLowered,
   })
   if (compSkipped > 0) log('components_deadline_hit', { jobId: o.jobId, skipped: compSkipped })
 

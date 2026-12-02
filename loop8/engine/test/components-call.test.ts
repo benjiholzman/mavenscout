@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { COMPONENTS_PROMPT_VERSION, buildComponentsPrompt, parseComponentsOutput, judgeComponents } from '../src/stage2/components'
+import {
+  COMPONENTS_PROMPT_VERSION, REGIONAL_CLAIM_MIN, buildComponentsPrompt, parseComponentsOutput, parseComponentsReply, regionalSupported, judgeComponents,
+} from '../src/stage2/components'
 import { buildFitPrompt } from '../src/stage2/fit'
 import type { TextModel, TextResponse } from '../src/models/text-model'
 
@@ -22,7 +24,7 @@ const good = (o: unknown = parts): TextResponse => ({ text: JSON.stringify(o), i
 const noSleep = async () => {}
 const full = () => 1
 
-test('prompt version', () => assert.equal(COMPONENTS_PROMPT_VERSION, 'components-v2'))
+test('prompt version', () => assert.equal(COMPONENTS_PROMPT_VERSION, 'components-v3'))
 
 test('prompt carries the work description and labelled evidence the same way as the Fit prompt, then the work places', () => {
   const p = buildComponentsPrompt(input)
@@ -80,7 +82,15 @@ test('system prompt judges regional experience only against the work places, nev
   assert.ok(s.includes('regional_experience: experience of the places in work_places, counted only from work the evidence says was done in those places.'))
   assert.ok(s.includes('never where the consultant lives or is based, comes from, or their nationality'))
   assert.ok(s.includes('For regional_experience, judge only against work_places. Use null when work_places is empty.'))
-  assert.ok(s.includes('"regional_experience": <integer 0 to 100 or null>}'))
+  assert.ok(s.includes('"regional_experience": <integer 0 to 100 or null>, "regional_evidence": <string or null>}'))
+})
+
+test('system prompt asks for the quote and says a wider region or another country is not work in the places', () => {
+  const s = buildComponentsPrompt(input).system
+  assert.ok(s.includes('regional_evidence: the exact words, copied from one evidence item, that name the place where that work was done, or null'))
+  assert.ok(s.includes('A regional_experience of 80 or more needs these words.'))
+  assert.ok(s.includes('A wider region than the places listed'))
+  assert.ok(s.includes('work in another country of the same region are not work in work_places: give a low score'))
 })
 
 test('system prompt gives the null rule', () => {
@@ -94,7 +104,7 @@ test('system prompt gives the null rule', () => {
 test('system prompt never mentions a Fit score and stays short', () => {
   const s = buildComponentsPrompt(input).system
   assert.ok(!/\bfit\b/i.test(s))
-  assert.ok(s.split(/\s+/).length < 250)
+  assert.ok(s.split(/\s+/).length < 340)
 })
 
 test('parse plain and fenced JSON with the three keys', () => {
@@ -138,11 +148,11 @@ test('judgeComponents returns parsed output with tokens and sends the built prom
   const seen: any[] = []
   const model: TextModel = async (r) => { seen.push(r); return good() }
   const out = await judgeComponents(model, 'model-x', input, { sleep: noSleep })
-  assert.deepEqual(out, { components: parts, inputTokens: 100, outputTokens: 20 })
+  assert.deepEqual(out, { components: parts, regionalLowered: false, inputTokens: 100, outputTokens: 20 })
   assert.equal(seen.length, 1)
   assert.equal(seen[0].modelId, 'model-x')
   assert.deepEqual({ system: seen[0].system, user: seen[0].user }, buildComponentsPrompt(input))
-  assert.equal(seen[0].maxTokens, 150)
+  assert.equal(seen[0].maxTokens, 200)
 })
 
 test('judgeComponents maxTokens option reaches the model', async () => {
@@ -220,5 +230,112 @@ test('judgeComponents throws components_output_truncated without retry on max_to
       return true
     })
     assert.equal(calls, 1)
+  }
+})
+
+// The regional guard. The evidence of the test input has no place words, so these tests use their own.
+const placed = {
+  jdQuery: 'Evaluate a programme in Kenya',
+  fragments: [
+    { fragmentId: 'f1', type: 'portfolio', text: 'Ran the household survey for the health programme in Nairobi informal settlements.' },
+    { fragmentId: 'f2', type: 'bio', text: 'Works across East   Africa on evaluation.' },
+  ],
+  workPlaces: ['Kenya'],
+}
+const reply = (regional: number | null, quote: string | null, inTok = 100, outTok = 20): TextResponse => ({
+  text: JSON.stringify({ technical_skills: 80, domain_expertise: 70, regional_experience: regional, regional_evidence: quote }),
+  inputTokens: inTok,
+  outputTokens: outTok,
+})
+const scripted = (...replies: TextResponse[]) => {
+  const seen: { user: string }[] = []
+  const model: TextModel = async (r) => { seen.push({ user: r.user }); return replies[Math.min(seen.length, replies.length) - 1] }
+  return { model, seen }
+}
+
+test('the claim threshold is 80', () => assert.equal(REGIONAL_CLAIM_MIN, 80))
+
+test('parse returns the quote, and null when it is missing, null, empty or not a string', () => {
+  const base = { technical_skills: 1, domain_expertise: 2, regional_experience: 3 }
+  assert.equal(parseComponentsReply(JSON.stringify({ ...base, regional_evidence: 'Nairobi' })).regionalEvidence, 'Nairobi')
+  for (const v of [undefined, null, '', '  ', 5, ['Nairobi']]) {
+    assert.equal(parseComponentsReply(JSON.stringify({ ...base, regional_evidence: v })).regionalEvidence, null, String(v))
+  }
+  assert.deepEqual(parseComponentsReply(JSON.stringify({ ...base, regional_evidence: 'x' })).components, base)
+  assert.deepEqual(parseComponentsOutput(JSON.stringify({ ...base, regional_evidence: 'x' })), base)
+})
+
+test('regionalSupported finds the quote ignoring case and runs of spaces, and nothing else', () => {
+  assert.equal(regionalSupported('nairobi INFORMAL settlements', placed.fragments), true)
+  assert.equal(regionalSupported('East Africa', placed.fragments), true)
+  assert.equal(regionalSupported('Kenya', placed.fragments), false)
+  assert.equal(regionalSupported(null, placed.fragments), false)
+  assert.equal(regionalSupported('', placed.fragments), false)
+  assert.equal(regionalSupported('   ', placed.fragments), false)
+  assert.equal(regionalSupported('Nairobi', []), false)
+})
+
+test('guard: a high regional score with a quote found in the evidence is kept after one call', async () => {
+  const { model, seen } = scripted(reply(100, 'Nairobi informal settlements'))
+  const out = await judgeComponents(model, 'm', placed, { sleep: noSleep })
+  assert.equal(seen.length, 1)
+  assert.equal(out.components.regional_experience, 100)
+  assert.equal(out.regionalLowered, false)
+})
+
+test('guard: a missing quote asks once more with feedback, and a supported second reply is kept with the tokens summed', async () => {
+  const { model, seen } = scripted(reply(100, null, 100, 20), reply(90, 'Nairobi', 110, 25))
+  const out = await judgeComponents(model, 'm', placed, { sleep: noSleep })
+  assert.equal(seen.length, 2)
+  assert.ok(!seen[0].user.includes('regional_evidence'))
+  assert.equal(seen[1].user, `${buildComponentsPrompt(placed).user}\n\n${seen[1].user.split('\n\n').pop()}`)
+  assert.ok(seen[1].user.includes('regional_evidence was missing or its words are not in the evidence'))
+  assert.equal(out.components.regional_experience, 90)
+  assert.equal(out.regionalLowered, false)
+  assert.equal(out.inputTokens, 210)
+  assert.equal(out.outputTokens, 45)
+})
+
+test('guard: the feedback never repeats the quote of the model', async () => {
+  const secret = 'QUOTE_THE_MODEL_MADE_UP'
+  const { model, seen } = scripted(reply(100, secret), reply(100, 'Nairobi'))
+  await judgeComponents(model, 'm', placed, { sleep: noSleep })
+  assert.equal(seen.length, 2)
+  assert.ok(!seen[1].user.includes(secret))
+})
+
+test('guard: two unsupported replies set the regional score to 0 after two calls and keep the other parts', async () => {
+  const { model, seen } = scripted(reply(100, 'West Africa'), reply(95, null))
+  const out = await judgeComponents(model, 'm', placed, { sleep: noSleep })
+  assert.equal(seen.length, 2)
+  assert.deepEqual(out.components, { technical_skills: 80, domain_expertise: 70, regional_experience: 0 })
+  assert.equal(out.regionalLowered, true)
+  assert.equal(out.inputTokens, 200)
+})
+
+test('guard: a score of 79, a null score and a job with no work places make no extra call', async () => {
+  for (const [regional, places] of [[79, ['Kenya']], [null, ['Kenya']], [100, []]] as const) {
+    const { model, seen } = scripted(reply(regional, null))
+    const out = await judgeComponents(model, 'm', { ...placed, workPlaces: [...places] }, { sleep: noSleep })
+    assert.equal(seen.length, 1, `${regional} ${places.length}`)
+    assert.equal(out.components.regional_experience, regional)
+    assert.equal(out.regionalLowered, false)
+  }
+})
+
+test('guard: an invalid reply and an unsupported reply share the limit of two calls', async () => {
+  const invalidFirst = scripted({ text: 'oops', inputTokens: 10, outputTokens: 5 }, reply(100, null))
+  const a = await judgeComponents(invalidFirst.model, 'm', placed, { sleep: noSleep })
+  assert.equal(invalidFirst.seen.length, 2)
+  assert.equal(a.components.regional_experience, 0)
+  assert.equal(a.regionalLowered, true)
+  assert.ok(!invalidFirst.seen[1].user.includes('regional_evidence was missing'))
+
+  for (const second of [{ text: 'oops', inputTokens: 1, outputTokens: 1 }, { text: '{"technical_skills":5', inputTokens: 1, outputTokens: 200, stopReason: 'max_tokens' }]) {
+    const unsupportedFirst = scripted(reply(100, null), second)
+    const b = await judgeComponents(unsupportedFirst.model, 'm', placed, { sleep: noSleep })
+    assert.equal(unsupportedFirst.seen.length, 2)
+    assert.deepEqual(b.components, { technical_skills: 80, domain_expertise: 70, regional_experience: 0 })
+    assert.equal(b.regionalLowered, true)
   }
 })
