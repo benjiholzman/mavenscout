@@ -28,6 +28,7 @@ import { buildExpertiseIndex, expertiseTags, TIERS } from '../src/lib/expertise'
 import { deriveOptions, locationCountry } from '../src/lib/filters'
 import { spokenLanguages } from '../src/lib/languages'
 import { isListed } from '../src/lib/listing'
+import { createStaticTokenFetch } from '../src/lib/engineAuth'
 import { extractRequirements } from '../src/lib/matching/extract'
 import { createRemoteExtract } from '../src/lib/matching/remote'
 import type { CandidateInput } from '../src/lib/matching/fit'
@@ -94,9 +95,13 @@ const db = createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY)
 // result is the keyword result. Both are counted here so the report cannot present the keyword result
 // as the model's.
 const engineStats = { answered: 0, degraded: 0, model: null as string | null }
+// When the engine API requires the Cognito login, put a one hour ID token in ENGINE_ID_TOKEN
+// (loop8/infra/scripts/get-engine-token.sh prints one). Without it the calls get a 401.
+const engineFetch = process.env.ENGINE_ID_TOKEN ? createStaticTokenFetch(process.env.ENGINE_ID_TOKEN, fetch) : undefined
 const extract = env.VITE_ENGINE_URL
   ? createRemoteExtract({
       baseUrl: env.VITE_ENGINE_URL,
+      fetch: engineFetch,
       onResult: (info) => {
         engineStats.answered++
         if (info.degraded) engineStats.degraded++

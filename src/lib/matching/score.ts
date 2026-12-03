@@ -6,6 +6,7 @@ import { bandFor } from './config'
 import { scoreBreakdown } from './display'
 import { buildJdSignature, computeFit, tagCredit, type CandidateInput } from './fit'
 import { buildNarrative } from './narrative'
+import { getEngineFetch } from '../engineAuth'
 import { createRemoteRankPool } from './remote'
 import { preferenceScoring, totalScore } from './total'
 import type { ExtractedRequirements, JdMatchResult, RankPoolFn, Requirement } from './types'
@@ -161,6 +162,6 @@ export const placeholderRankPool: RankPoolFn = async (jobDescriptionId, requirem
 export const rankPool: RankPoolFn = (jobDescriptionId, requirements, pool) => {
   const baseUrl = import.meta.env?.VITE_ENGINE_URL
   return baseUrl
-    ? createRemoteRankPool({ baseUrl })(jobDescriptionId, requirements, pool)
+    ? createRemoteRankPool({ baseUrl, fetch: getEngineFetch(import.meta.env) })(jobDescriptionId, requirements, pool)
     : placeholderRankPool(jobDescriptionId, requirements, pool)
 }

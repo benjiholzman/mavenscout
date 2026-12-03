@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { initialRole } from './initialRole'
 import { loadManager } from './managers'
 import type { HiringManager } from '../types/db'
 
@@ -64,12 +65,10 @@ interface SessionValue {
 const SessionContext = createContext<SessionValue | null>(null)
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [role, setRoleState] = useState<Role>(() => {
-    const stored = localStorage.getItem(STORAGE_KEY)
-    return stored === 'hiring_manager' || stored === 'consultant' || stored === 'admin'
-      ? stored
-      : 'logged_out'
-  })
+  // A browser with no stored role starts as VITE_DEFAULT_ROLE when it is set (the hosted test app), else logged out.
+  const [role, setRoleState] = useState<Role>(() =>
+    initialRole(localStorage.getItem(STORAGE_KEY), import.meta.env?.VITE_DEFAULT_ROLE),
+  )
   const [managerId, setManagerId] = useState<string>(readManagerPin)
   const [manager, setManager] = useState<HiringManager | null>(null)
 
