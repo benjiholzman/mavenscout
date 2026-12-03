@@ -299,6 +299,24 @@ To switch to the Claude set, one small pull request changes the defaults of the 
 2. Run `npm run baseline` before and after, with approval for each live run, and record the result.
 3. Record the change in the inventory and the change log the same day.
 
+### B5. Hosted test app and its login
+
+Plan: `loop8/docs/planning/frontend-hosting-plan.md`. The app is published on a CloudFront address, and the three routes of the engine API accept only a Cognito ID token, so only a person with the test account can start model calls. The site files are public. Terraform creates the pool, the bucket and the distribution (modules `auth` and `frontend`), and three scripts in `loop8/infra/scripts/` do what Terraform must not do.
+
+Order, the first time:
+
+1. The change set of `loop8/infra/bootstrap/bootstrap.yaml` that gives the apply role the CloudFront and Cognito actions. It is reviewed and run by the project lead before the pull request is merged, as the first change set was. Without it the apply fails with access denied.
+2. Merge the pull request, so the pipeline creates the resources and puts the authorizer on the routes. From that apply the API answers 401 to a call without a token.
+3. Create the test user: `loop8/infra/scripts/create-test-user.sh <email>`. It asks for the password with the typing hidden. The same script resets the password.
+4. Publish the app: `loop8/infra/scripts/deploy-frontend.sh`, after `--dry-run`. It builds `origin/loop8-develop` in a clean temporary worktree, whatever is checked out locally, and prints the commit it built. It looks up the engine address, the login values, the bucket and the distribution by name, and reads the Supabase values from the git ignored `.env`. To publish a newer `loop8-develop`, run it again.
+5. The project manager gives the customer the link and the password in two separate messages. The password is changed after the demo, with the same script.
+
+Scripts that call the API from a terminal, such as `npm run baseline`, need a token that lasts one hour: `export ENGINE_ID_TOKEN=$(loop8/infra/scripts/get-engine-token.sh <email>)`. The call to Cognito is public, so with `COGNITO_CLIENT_ID` set no AWS role is needed.
+
+A person who runs the app locally against the real engine needs `VITE_ENGINE_URL`, `VITE_COGNITO_DOMAIN` and `VITE_COGNITO_CLIENT_ID` in the `.env`, and signs in with the same account. Without `VITE_ENGINE_URL` the app runs the placeholder extraction and scoring with fixed results. The engine address is read with `aws apigatewayv2 get-apis`, so it can only be looked up by someone with AWS access, and the project lead gives it to the others.
+
+If the login breaks and the API has to be opened again, set `require_login` to false in `loop8/infra/variables.tf` and merge. That is a change of the customer's environment and needs the approval of the project lead.
+
 ### B4. Unblock Claude Haiku and Sonnet (optional, in parallel)
 
 The Claude models are no longer in the plan (Titan V2, GPT-6 Luna and GPT-6 Sol are confirmed), so this is optional and only needed for a later comparison. Both steps act on behalf of the customer's account, so they need the customer's agreement through the project manager.
@@ -600,6 +618,8 @@ aws secretsmanager delete-secret --region $AWS_REGION \
   --secret-id mavenscout-dev/supabase --recovery-window-in-days 7
 aws budgets delete-budget --account-id $ACCOUNT_ID --budget-name mavenscout-dev-monthly
 ```
+
+The hosted test app (B5) is removed by `terraform destroy`: the distribution takes several minutes to delete, the bucket is emptied because of `force_destroy`, and the user pool and its user go with the pool.
 
 Then re-run the tagging check: it must return no rows. Quota increases and the Marketplace subscriptions created by the first model calls are not resources and need no teardown.
 

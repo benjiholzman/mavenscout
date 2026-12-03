@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved by the project lead on 2026-12-03. The customer approved hosting the app for testing in the session of 2026-12-03, and the project manager records that in writing. Being built offline. Nothing exists in AWS for it |
+| Status | Approved by the project lead on 2026-12-03. The customer approved hosting the app for testing in the session of 2026-12-03, and the project manager records that in writing. Built and checked offline on 2026-12-03 (section 8). Nothing exists in AWS for it yet |
 | Phase | P3 (demo environment), also supports the P4 validation and the demo |
 | Task | Publish the built app in the POC environment so the project lead, the engineers and the customer can test it with a link and no local install, and make the engine API accept only calls that carry a Cognito login, so nobody else can start model calls |
 | Owner | Guillermo Sandoval |
@@ -85,3 +85,16 @@ Not built here: a gate in front of the site files (Lambda@Edge with the same use
 5. Create the user with the script, deploy the app, and check criteria 2 to 5.
 6. Write the build record (section 8) and hand the link to the project manager.
 7. After one week, record the cost. At the decommission, destroy the environment.
+
+## 8. Build record
+
+Built on 2026-12-03 on branch `feature/103-frontend-hosting`, from the tip of `origin/loop8-develop`, as planned in section 3. Nothing was created in AWS.
+
+1. Terraform. The modules `auth` and `frontend`, the JWT authorizer and the CORS header in `engine-api`, and the wiring in the root, with the variables `auth_domain_prefix`, `require_login` and `enable_cli_login` and the outputs of the frontend and the login. `terraform fmt -check` and `validate` pass. The offline tests pass: `auth` 4 of 4, `frontend` 5 of 5 and `engine-api` 25 of 25 (3 new, for the open routes without an issuer, the JWT routes with one, and the CORS header), and the four modules that did not change still pass.
+2. Checkov 3.3.30, run locally with the command of the pipeline, reported two findings in the first run: HSTS without `preload` (fixed) and the default CloudFront certificate (skipped with its reason). It now reports 262 passed, 0 failed and 46 skipped for Terraform, and 25 passed and 0 failed for the bootstrap template with the new statements.
+3. `bootstrap.yaml` has the statements `FrontendCloudFront`, `FrontendCognitoCreate` and `FrontendCognitoManage`. They are written and not run. A read only look at the stack on 2026-12-03 showed that the apply role has no CloudFront or Cognito action today, so the change set is needed before the merge.
+4. The app. `src/lib/engineAuth.ts` (the login with the code flow and PKCE, the token storage, the refresh and the fetch that adds the token), `src/lib/initialRole.ts`, `src/components/EngineLoginGate.tsx` and the small edits of `main.tsx`, `session.tsx`, `score.ts`, `extract.ts`, `.env.example` and the baseline script. `npm run build` of the app passes and the baseline script compiles. The engine suite went from 549 to 575 tests, all passing, with the type check. The new tests cover the config, the PKCE challenge against the example of RFC 7636, the login address, the return from the hosted login (a wrong state, an error, no saved login and the same address twice), the refresh, the 401 handling, the token for scripts and the extraction client sending the token. No test calls the network.
+5. The scripts. `create-test-user.sh`, `deploy-frontend.sh` and `get-engine-token.sh` pass `bash -n`. ShellCheck is not installed here and was not run. They were not run against AWS. The password goes to Cognito from a temporary file readable only by the user and is never in the command line.
+6. Read only look at the account on 2026-12-03, before the apply: the managed cache policy `Managed-CachingOptimized` that the distribution uses exists, and there is no user pool, no distribution and no frontend bucket. Whether the login domain prefix is free in the region cannot be shown by a read, so the apply will fail with a clear error if it is taken.
+
+Not verified: the Terraform plan of the pipeline (expected creations and the in place changes of section 5, with no destruction), the behavior of the authorizer with a real token, the hosted login with the real pool, the fallback of CloudFront to `index.html`, and the deploy script. Those need the change set and the apply. The sign in inside the app, the Supabase key in the site files and the per user limits are as described in sections 3 and 4.
