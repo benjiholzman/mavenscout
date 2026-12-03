@@ -28,7 +28,7 @@ The project lead wants to keep Nova for now, and to be able to switch to Haiku a
 | Role | Calls | Nova model | Claude model |
 |---|---|---|---|
 | Fit | Fit and the components call, which uses the Fit model | Nova Lite, `us.amazon.nova-lite-v1:0` | Claude Haiku 5.5, `claude-haiku-5-5` |
-| Text | Written summaries and the extraction of the job description | Nova Pro, `us.amazon.nova-pro-v1:0` | Claude Sonnet 5.5, `claude-sonnet-5-5` |
+| Text | Written summaries and the extraction of the job description | Nova Pro, `us.amazon.nova-pro-v1:0` (replaced by Amazon Ergo on 2026-12-03, see `ergo-model-plan.md`) | Claude Sonnet 5.5, `claude-sonnet-5-5` |
 
 ## 3. What will be built
 
