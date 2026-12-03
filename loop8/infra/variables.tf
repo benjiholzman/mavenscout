@@ -110,15 +110,15 @@ variable "worker_profile_model_ids" {
 }
 
 variable "engine_fit_model" {
-  description = "Model id the API gives to every job for Fit. Variant A uses one model for everything. The code default is still GPT-6 Luna, so this must be set"
+  description = "Model id the API gives to every job for Fit and for the components call. Claude Haiku 5.5 since 2026-12-03, the Fit model of the Claude set, called through the Anthropic API with the key of the secret mavenscout/anthropic. The Amazon set is us.amazon.nova-lite-v1:0. The code default is still GPT-6 Luna, so this must be set"
   type        = string
-  default     = "us.amazon.nova-lite-v1:0"
+  default     = "claude-haiku-5-5"
 }
 
 variable "engine_text_model" {
-  description = "Model id the API gives to every job for summaries. Amazon Ergo 1.0 since 2026-12-03, the text model of the Amazon set (Nova Lite for Fit, Ergo for text). The Claude set is claude-sonnet-5-5. Extraction has its own variable, extract_model"
+  description = "Model id the API gives to every job for summaries. Claude Sonnet 5.5 since 2026-12-03, the text model of the Claude set. The Amazon set is us.amazon.ergo-1.0, which was left out after it was measured on 2026-12-03: its reasoning cannot be turned off and used the whole token limit on the extraction and on 3 of 5 summaries. Extraction has its own variable, extract_model"
   type        = string
-  default     = "us.amazon.ergo-1.0"
+  default     = "claude-sonnet-5-5"
 }
 
 variable "engine_embed_model" {
@@ -146,9 +146,9 @@ variable "bedrock_throttle_alarm_models" {
 }
 
 variable "extract_model" {
-  description = "Model id of the extraction of the job description, given to the extract Lambda. Amazon Ergo 1.0 since 2026-12-03, in place of Nova Pro. The Claude set is claude-sonnet-5-5, which needs no IAM change. Another Bedrock model needs its id in extract_profile_model_ids"
+  description = "Model id of the extraction of the job description, given to the extract Lambda. Claude Sonnet 5.5 since 2026-12-03, called through the Anthropic API, which needs no IAM change. A Bedrock model needs its id in extract_profile_model_ids, which still holds Amazon Ergo 1.0 only"
   type        = string
-  default     = "us.amazon.ergo-1.0"
+  default     = "claude-sonnet-5-5"
 }
 
 variable "extract_profile_model_ids" {
