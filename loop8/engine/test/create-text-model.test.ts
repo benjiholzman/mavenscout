@@ -18,11 +18,13 @@ test('Nova ids go to Bedrock and Claude ids go to the Anthropic API', async () =
   await model({ ...base, modelId: 'us.amazon.nova-pro-v1:0' })
   await model({ ...base, modelId: 'claude-haiku-5-5' })
   await model({ ...base, modelId: 'claude-sonnet-5-5' })
+  await model({ ...base, modelId: 'us.amazon.ergo-1.0' })
   assert.deepEqual(log, [
     'bedrock:us.amazon.nova-lite-v1:0',
     'bedrock:us.amazon.nova-pro-v1:0',
     'anthropic:claude-haiku-5-5',
     'anthropic:claude-sonnet-5-5',
+    'bedrock:us.amazon.ergo-1.0',
   ])
 })
 
