@@ -1,3 +1,5 @@
+mock_provider "random" {}
+
 mock_provider "aws" {
   override_during = plan
 
@@ -10,6 +12,12 @@ mock_provider "aws" {
   mock_resource "aws_cognito_user_pool" {
     defaults = {
       id = "us-east-1_mock"
+    }
+  }
+
+  mock_resource "aws_secretsmanager_secret" {
+    defaults = {
+      id = "mavenscout/test-user"
     }
   }
 
@@ -129,5 +137,48 @@ run "outputs_give_the_issuer_and_the_login_host" {
   assert {
     condition     = output.client_id == "mockclientid" && output.user_pool_id == "us-east-1_mock"
     error_message = "The ids are passed through"
+  }
+}
+
+run "test_user_has_a_plain_name_and_a_generated_password_kept_in_a_secret" {
+  command = plan
+
+  assert {
+    condition     = aws_cognito_user.test.username == "loop8-test" && aws_cognito_user.test.message_action == "SUPPRESS"
+    error_message = "The test user has a plain name and no message is sent"
+  }
+
+  assert {
+    condition     = aws_cognito_user.test.temporary_password == null
+    error_message = "The password must be permanent, so the tester is not asked to change it"
+  }
+
+  assert {
+    condition     = random_password.test_user.length >= 20 && random_password.test_user.min_lower >= 1 && random_password.test_user.min_upper >= 1 && random_password.test_user.min_numeric >= 1 && random_password.test_user.min_special >= 1
+    error_message = "The generated password must be long and meet the password policy of the pool"
+  }
+
+  assert {
+    condition     = aws_secretsmanager_secret.test_user.name == "mavenscout/test-user" && startswith(aws_secretsmanager_secret.test_user.name, "mavenscout/") && aws_secretsmanager_secret.test_user.recovery_window_in_days == 7
+    error_message = "The secret is inside the scope of the apply role and is freed quickly at the decommission"
+  }
+
+  assert {
+    condition     = output.test_user_secret_name == "mavenscout/test-user"
+    error_message = "The output gives the name of the secret, never its value"
+  }
+}
+
+run "the_user_name_and_the_secret_name_can_be_changed" {
+  command = plan
+
+  variables {
+    test_username         = "tester-2"
+    test_user_secret_name = "mavenscout/test-user-2"
+  }
+
+  assert {
+    condition     = aws_cognito_user.test.username == "tester-2" && aws_secretsmanager_secret.test_user.name == "mavenscout/test-user-2"
+    error_message = "Both names come from the variables"
   }
 }

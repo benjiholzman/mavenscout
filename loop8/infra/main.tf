@@ -47,6 +47,7 @@ module "auth" {
   callback_urls        = ["http://localhost:5173/", "https://${module.frontend.domain_name}/"]
   logout_urls          = ["http://localhost:5173/", "https://${module.frontend.domain_name}/"]
   enable_password_flow = var.enable_cli_login
+  test_username        = var.test_username
 }
 
 module "engine_data" {

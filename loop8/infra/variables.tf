@@ -192,3 +192,9 @@ variable "enable_cli_login" {
   type        = bool
   default     = true
 }
+
+variable "test_username" {
+  description = "User name of the one shared test user of the hosted app, a plain name with no email address. Its generated password is in the secret mavenscout/test-user"
+  type        = string
+  default     = "loop8-test"
+}

@@ -18,6 +18,18 @@ variable "logout_urls" {
   type        = list(string)
 }
 
+variable "test_username" {
+  description = "User name of the one shared test user. A plain name, with no email address"
+  type        = string
+  default     = "loop8-test"
+}
+
+variable "test_user_secret_name" {
+  description = "Name of the Secrets Manager secret that holds the user name and the generated password of the test user. It must start with mavenscout/, the scope of the apply role"
+  type        = string
+  default     = "mavenscout/test-user"
+}
+
 variable "enable_password_flow" {
   description = "Allow the user and password flow on the app client. It is used only by the script that prints a token for the command line, so the baseline can call the API. The browser uses the hosted login"
   type        = bool

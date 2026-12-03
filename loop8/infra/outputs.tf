@@ -10,7 +10,7 @@ output "frontend_url" {
 }
 
 output "frontend_bucket" {
-  description = "Bucket that deploy-frontend.sh uploads the built app to"
+  description = "Bucket that the frontend workflow uploads the built app to"
   value       = module.frontend.bucket_name
 }
 
@@ -32,4 +32,9 @@ output "cognito_client_id" {
 output "cognito_login_domain" {
   description = "Host name of the hosted login, without the scheme"
   value       = module.auth.login_domain
+}
+
+output "test_user_secret_name" {
+  description = "Name of the secret with the user name and the generated password of the test user. Read it with aws secretsmanager get-secret-value"
+  value       = module.auth.test_user_secret_name
 }
