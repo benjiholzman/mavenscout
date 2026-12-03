@@ -56,9 +56,9 @@ variable "invoke_model_ids" {
 }
 
 variable "invoke_profile_model_ids" {
-  description = "Foundation models that engineers may invoke through the US inference profile. GPT-6 Luna for Fit and GPT-6 Sol for extraction and summaries, confirmed on 2026-11-16. Nova Lite and Nova Pro were added on 2026-11-20 as temporary models while Luna and Sol are blocked for this account, and Nova 2 Lite the same day as a comparison model for Fit"
+  description = "Foundation models that engineers may invoke through the US inference profile. GPT-6 Luna for Fit and GPT-6 Sol for extraction and summaries, confirmed on 2026-11-16. Nova Lite and Nova Pro were added on 2026-11-20 as temporary models while Luna and Sol are blocked for this account, and Nova 2 Lite the same day as a comparison model for Fit. Amazon Ergo 1.0 was added on 2026-12-03 as a model to try, and Nova Pro was removed the same day because Ergo takes its place for the text roles"
   type        = list(string)
-  default     = ["openai.gpt-6-luna", "openai.gpt-6-sol", "amazon.nova-lite-v1:0", "amazon.nova-pro-v1:0", "amazon.nova-2-lite-v1:0"]
+  default     = ["openai.gpt-6-luna", "openai.gpt-6-sol", "amazon.nova-lite-v1:0", "amazon.nova-2-lite-v1:0", "amazon.ergo-1.0"]
 }
 
 variable "invoke_profile_regions" {
@@ -104,9 +104,9 @@ variable "worker_model_ids" {
 }
 
 variable "worker_profile_model_ids" {
-  description = "Foundation models the worker may call through the US inference profile. Nova Lite is the temporary single model of variant A while GPT-6 Luna and Sol are blocked for this account (2026-11-20). A subset of invoke_profile_model_ids"
+  description = "Foundation models the worker may call through the US inference profile. Nova Lite is the temporary model of variant A while GPT-6 Luna and Sol are blocked for this account (2026-11-20). Amazon Ergo 1.0 was added on 2026-12-03 so that any role can be set to it. A subset of invoke_profile_model_ids"
   type        = list(string)
-  default     = ["amazon.nova-lite-v1:0"]
+  default     = ["amazon.nova-lite-v1:0", "amazon.ergo-1.0"]
 }
 
 variable "engine_fit_model" {
@@ -116,9 +116,9 @@ variable "engine_fit_model" {
 }
 
 variable "engine_text_model" {
-  description = "Model id the API gives to every job for summaries. Same single model as Fit in variant A. Extraction has its own variable, extract_model"
+  description = "Model id the API gives to every job for summaries. Amazon Ergo 1.0 since 2026-12-03, the text model of the Amazon set (Nova Lite for Fit, Ergo for text). The Claude set is claude-sonnet-5-5. Extraction has its own variable, extract_model"
   type        = string
-  default     = "us.amazon.nova-lite-v1:0"
+  default     = "us.amazon.ergo-1.0"
 }
 
 variable "engine_embed_model" {
@@ -146,15 +146,15 @@ variable "bedrock_throttle_alarm_models" {
 }
 
 variable "extract_model" {
-  description = "Model id of the extraction of the job description, given to the extract Lambda. Nova Pro is the temporary text model while GPT-6 Sol is blocked for this account. Change it together with extract_profile_model_ids"
+  description = "Model id of the extraction of the job description, given to the extract Lambda. Amazon Ergo 1.0 since 2026-12-03, in place of Nova Pro. The Claude set is claude-sonnet-5-5, which needs no IAM change. Another Bedrock model needs its id in extract_profile_model_ids"
   type        = string
-  default     = "us.amazon.nova-pro-v1:0"
+  default     = "us.amazon.ergo-1.0"
 }
 
 variable "extract_profile_model_ids" {
-  description = "Foundation models the extract Lambda may call through the US inference profile. A subset of invoke_profile_model_ids"
+  description = "Foundation models the extract Lambda may call through the US inference profile. Amazon Ergo 1.0 since 2026-12-03, in place of Nova Pro. A subset of invoke_profile_model_ids"
   type        = list(string)
-  default     = ["amazon.nova-pro-v1:0"]
+  default     = ["amazon.ergo-1.0"]
 }
 
 variable "extract_memory_mb" {

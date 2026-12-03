@@ -59,13 +59,15 @@ Read the live numbers with these two facts in mind:
 
 Every model call goes through one function (`createRoutedTextModel` in `src/models/create-text-model.ts`) that looks at the model id. An id that starts with `claude-` is sent to the Anthropic API with the official SDK (`src/models/anthropic-model.ts`), and any other id is sent to Bedrock Converse as before. The model of a role is a setting, so changing it is a change of that setting and never of the code that uses it.
 
-| Role | Calls | Setting | Nova model | Claude model |
+| Role | Calls | Setting | Amazon model | Claude model |
 |---|---|---|---|---|
 | Fit | Fit and the components call | `FIT_MODEL` | Nova Lite, `us.amazon.nova-lite-v1:0` | Claude Haiku 5.5, `claude-haiku-5-5` |
-| Text | Written summaries | `TEXT_MODEL` | Nova Pro, `us.amazon.nova-pro-v1:0` | Claude Sonnet 5.5, `claude-sonnet-5-5` |
-| Text | Extraction of the job description | `EXTRACT_MODEL` | Nova Pro, `us.amazon.nova-pro-v1:0` | Claude Sonnet 5.5, `claude-sonnet-5-5` |
+| Text | Written summaries | `TEXT_MODEL` | Amazon Ergo 1.0, `us.amazon.ergo-1.0` | Claude Sonnet 5.5, `claude-sonnet-5-5` |
+| Text | Extraction of the job description | `EXTRACT_MODEL` | Amazon Ergo 1.0, `us.amazon.ergo-1.0` | Claude Sonnet 5.5, `claude-sonnet-5-5` |
 
 Only these two Claude models are accepted. Another `claude-` id fails at once, because its parameters are not known: adding one is a line in the table of `anthropic-model.ts`. The Anthropic calls send no temperature, because Haiku 5.5 and Sonnet 5.5 reject any value but their default, and they leave reasoning off (`disabled` for Haiku, `between_tools` for Sonnet, which rejects `disabled`). The errors are given the names the retry and fail fast rules already use: 429, 5xx, 408 and 409 are retried, and 400, 401, 403 and 404 fail the job at once with `fit_model_unavailable`. A mapped error carries a code such as `anthropic_429`, never the request, the reply or the key.
+
+The two sets are Nova Lite with Ergo, and Haiku with Sonnet. Amazon Ergo 1.0 (profile id `us.amazon.ergo-1.0`) is the Amazon model of the text roles since 2026-12-03, in place of Nova Pro, which is no longer used. It goes to Bedrock like the Nova models, so it needs no key. It rejects a temperature and always reasons, so for its three ids (`amazon.ergo-1.0`, `us.amazon.ergo-1.0` and `global.amazon.ergo-1.0`) the Bedrock client sends no temperature, asks for `reasoning_effort` `low` in `additionalModelRequestFields`, and adds `REASONING_HEADROOM_TOKENS` (2048) to the limit of the call, because the reasoning tokens count as output and come out of that limit. Every other id is sent as before. The reasoning arrives as a block with no text before the text block, and the client keeps only the text. Only the US profile is allowed by the IAM policies. Plan: `loop8/docs/planning/ergo-model-plan.md`.
 
 On the deployed engine the three settings are the Terraform variables `engine_fit_model`, `engine_text_model` and `extract_model`, and the steps to switch are in the runbook, B3d. For a local run, set the three variables and `ANTHROPIC_API_KEY`, or `ANTHROPIC_SECRET_ID` with AWS credentials that can read the secret. `npm run extract-compare -- --models=claude-haiku-5-5,claude-sonnet-5-5 --confirm-live --max-calls=2` compares the two on the sample job descriptions. It reports tokens, and the cost of a Claude id has to be worked out with the Anthropic prices and not the AWS price list. Plan: `loop8/docs/planning/model-router-plan.md`.
 
