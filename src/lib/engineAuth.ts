@@ -4,7 +4,10 @@
 // (session.tsx) stays simulated: this is an access control, not the identity of the app.
 //
 // It is active only when VITE_COGNITO_DOMAIN and VITE_COGNITO_CLIENT_ID are set. Without them nothing
-// here runs and the app behaves as before. Nothing touches window, storage or the network at import
+// here runs and the app behaves as before. The token is the ID token for the engine API and goes only to
+// the origin of that API. A presigned S3 address, which the clients also fetch to read a result, must not
+// get an Authorization header (S3 answers 400), and no other host should ever see the token. Nothing
+// touches window, storage or the network at import
 // time, so the module also loads in Node (the baseline harness). Nothing is logged, and the tokens
 // are never part of an error.
 
@@ -27,6 +30,16 @@ export type CompleteResult = 'done' | 'none' | 'error'
 
 type Fetch = typeof fetch
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+/** The origin of a request address, or null when it cannot be read. */
+export function originOf(input: RequestInfo | URL): string | null {
+  const address = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  try {
+    return new URL(address).origin
+  } catch {
+    return null
+  }
+}
 
 const TOKENS_KEY = 'ms_engine_tokens'
 const PKCE_KEY = 'ms_engine_pkce'
@@ -126,6 +139,8 @@ export interface EngineAuthDeps {
   replaceUrl: (path: string) => void
   /** The page the user asked for, to come back to after the login. */
   currentPath: () => string
+  /** The origin of the engine API, the only one that gets the token. */
+  apiOrigin: string
   now?: () => number
 }
 
@@ -260,6 +275,9 @@ export function createEngineAuth(deps: EngineAuthDeps): EngineAuth {
   }
 
   const authedFetch: Fetch = async (input, init) => {
+    // Another host, such as the presigned S3 address of a result, is fetched as it is: no token, and a 401
+    // from it says nothing about the login.
+    if (originOf(input) !== deps.apiOrigin) return baseFetch(input, init)
     const token = await getToken()
     if (!token) {
       await startLogin()
@@ -280,9 +298,12 @@ export function createEngineAuth(deps: EngineAuthDeps): EngineAuth {
   return { getToken, startLogin, completeLoginFromUrl, logout, fetch: authedFetch }
 }
 
-/** For scripts in Node (the baseline): one fixed token from the environment, no refresh and no redirect. */
-export function createStaticTokenFetch(token: string, baseFetch: Fetch): Fetch {
+/** For scripts in Node (the baseline): one fixed token from the environment, no refresh and no redirect. It is
+ *  added only to requests to the engine API, whose address is given. */
+export function createStaticTokenFetch(token: string, baseFetch: Fetch, engineUrl: string): Fetch {
+  const apiOrigin = originOf(engineUrl)
   return (input, init) => {
+    if (apiOrigin === null || originOf(input) !== apiOrigin) return baseFetch(input, init)
     const headers = new Headers(init?.headers)
     headers.set('authorization', `Bearer ${token}`)
     return baseFetch(input, { ...init, headers })
@@ -298,7 +319,9 @@ export function getEngineAuth(env: AuthEnv): EngineAuth | null {
   singleton = null
   if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') return singleton
   const config = readAuthConfig(env, window.location.origin)
-  if (!config) return singleton
+  // Without an engine address there is no API to sign in for, so the app runs as before.
+  const apiOrigin = typeof env?.VITE_ENGINE_URL === 'string' ? originOf(env.VITE_ENGINE_URL) : null
+  if (!config || !apiOrigin) return singleton
   singleton = createEngineAuth({
     config,
     storage: sessionStorage,
@@ -307,6 +330,7 @@ export function getEngineAuth(env: AuthEnv): EngineAuth | null {
     redirect: (url) => window.location.assign(url),
     replaceUrl: (path) => window.history.replaceState(null, '', path),
     currentPath: () => window.location.pathname + window.location.search + window.location.hash,
+    apiOrigin,
   })
   return singleton
 }
