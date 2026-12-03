@@ -12,12 +12,24 @@ on:
     paths:
       - 'loop8/infra/**'
       - 'loop8/engine/**'
+      # The engine bundle includes files of the app: src/lib (matching, expertise, organizations and
+      # others) and the packages of the root package.json. A change there changes the Lambda code, so
+      # it must reach the pipeline too.
+      - 'src/lib/**'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/terraform.yml'
   push:
     branches: [loop8-develop]
     paths:
       - 'loop8/infra/**'
       - 'loop8/engine/**'
+      # The engine bundle includes files of the app: src/lib (matching, expertise, organizations and
+      # others) and the packages of the root package.json. A change there changes the Lambda code, so
+      # it must reach the pipeline too.
+      - 'src/lib/**'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/terraform.yml'
 
 permissions:
@@ -86,9 +98,36 @@ jobs:
           while [ $(( ${#payload} % 4 )) -ne 0 ]; do payload="${payload}="; done
           echo "$payload" | base64 -d | jq '{sub, aud, repository, repository_owner, ref, event_name}'
 
+  engine:
+    name: Engine type check and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install the app dependencies the engine imports
+        run: npm ci
+
+      - name: Install the engine dependencies
+        run: npm ci
+        working-directory: loop8/engine
+
+      - name: Type check
+        run: npm run typecheck
+        working-directory: loop8/engine
+
+      - name: Tests
+        run: npm test
+        working-directory: loop8/engine
+
   plan:
     name: Plan
-    needs: validate
+    needs: [validate, engine]
     if: ${{ vars.AWS_PLAN_ROLE_ARN != '' }}
     runs-on: ubuntu-latest
     steps:
