@@ -6,7 +6,7 @@ import { createStubEngine, stubOptionsFromEnv } from './engine/stub'
 import { createExtractCompleter, EXTRACT_CALL_TIMEOUT_MS } from './extract/complete'
 import { extractFromJd } from './extract/extract'
 import { handleExtract, type ExtractRouteDeps } from './extract/route'
-import { createBedrockTextModel } from './models/text-model'
+import { createRoutedTextModel } from './models/create-text-model'
 import { DEFAULT_LIMITS } from './shared/limits'
 import { log } from './shared/log'
 import { createMemoryStore } from './shared/memory-store'
@@ -47,7 +47,7 @@ export function createLocalServer(env: Record<string, string | undefined>): { se
   // Extraction calls the text model when AWS credentials are present; without them the call
   // fails and extractFromJd degrades to the deterministic floor, so the local
   // server still answers /extract offline.
-  const textModel = createBedrockTextModel({ requestTimeoutMs: EXTRACT_CALL_TIMEOUT_MS })
+  const textModel = createRoutedTextModel({ requestTimeoutMs: EXTRACT_CALL_TIMEOUT_MS })
   const extractRoute: ExtractRouteDeps = {
     counter: store,
     limits: DEFAULT_LIMITS,

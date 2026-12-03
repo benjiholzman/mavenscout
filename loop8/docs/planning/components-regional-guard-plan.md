@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Built, checked offline and measured locally with Nova Lite on 2026-12-02 (section 8). The run on the deployed engine after the apply is pending |
+| Status | Built, checked offline and measured locally with Nova Lite on 2026-12-02 (section 8). Merged as pull request 95 and applied on 2026-12-02. The run on the deployed engine is pending |
 | Phase | P3 (confidence scoring and component breakdown) |
 | Task | Make the regional experience component of the components call refuse a high score when the candidate's evidence does not show work in the job's places |
 | Owner | Guillermo Sandoval |
@@ -96,3 +96,5 @@ Measured on 2026-12-02 with the branch code calling Nova Lite directly (not the 
 5. Two limits. A score below 80 is not checked, so work in a neighboring country still scores in the middle: Selamawit Girma got 60 for evidence that names Oromia and the Somali Region of Ethiopia, and Nusrat Jahan Chowdhury got 60 for East Africa. And the quote of a score below 80 can be words that are not in the evidence (James Okafor's quote was "Kenya", which none of his 5 fragments contain), so the quote only guards the claim of 80 or more. If a middle score for another country is not acceptable on the card, the next step is the one in decision 3 of section 4, and it can be tested the same way.
 
 Still open: the run on the deployed engine after the apply, with the same job. Criterion 7 is met in this local form.
+
+Merged on 2026-12-02 as pull request 95. The plan of the pipeline was 0 to add, 1 to change and 0 to destroy, and the only change was the code hash of the worker function, as predicted in section 5. The apply succeeded. The run of criterion 7 on the deployed engine has not been made yet.

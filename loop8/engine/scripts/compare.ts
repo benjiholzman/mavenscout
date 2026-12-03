@@ -66,13 +66,13 @@ async function main(): Promise<void> {
   const live = async (): Promise<LiveDeps> => {
     // Loaded only in live mode, so a fake run builds no AWS client.
     const titan = await import('../src/bedrock/titan')
-    const text = await import('../src/models/text-model')
+    const text = await import('../src/models/create-text-model')
     const artifactPath = join(INTERNAL, 'index-artifact.json')
     return {
       embed: titan.embedText,
       embedModelId: titan.MODEL_VERSION,
       embedDimensions: titan.DIMENSIONS,
-      textModel: text.createBedrockTextModel(),
+      textModel: text.createRoutedTextModel(),
       readArtifact: () => (existsSync(artifactPath) ? readFileSync(artifactPath, 'utf8') : null),
     }
   }

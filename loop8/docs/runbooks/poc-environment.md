@@ -278,6 +278,24 @@ aws bedrock-runtime converse --region us-east-1 --profile mavenscout-titan \
   --query 'output.message.content[0].text'
 ```
 
+### B3d. Switching the models between Nova and Claude
+
+The engine sends each model call to Bedrock or to the Anthropic API by the model id: an id that starts with `claude-` goes to Anthropic, any other goes to Bedrock (plan `loop8/docs/planning/model-router-plan.md`). The key is in the secret `mavenscout/anthropic` (B2a). Each role has a Nova model and a Claude model that stand in for each other:
+
+| Role | Terraform variable | Nova model | Claude model |
+|---|---|---|---|
+| Fit and components | `engine_fit_model` | `us.amazon.nova-lite-v1:0` | `claude-haiku-5-5` |
+| Summaries | `engine_text_model` | `us.amazon.nova-pro-v1:0` | `claude-sonnet-5-5` |
+| Extraction | `extract_model` | `us.amazon.nova-pro-v1:0` | `claude-sonnet-5-5` |
+
+Today the engine runs on Nova: Nova Lite for Fit and components, and for summaries, and Nova Pro for extraction. The summaries use Nova Lite and not Nova Pro because the worker role is only allowed Nova Lite (`worker_profile_model_ids`).
+
+To switch, one small pull request changes the defaults of the three variables in `loop8/infra/variables.tf`. No IAM change is needed for the Claude ids, because the worker role and the extract role already read the secret. To go back, the same three variables with the Nova ids. Before the first switch:
+
+1. Lower the daily job limits in `loop8/engine/src/shared/limits.ts` and decide whether a call that fails on Anthropic falls back to Nova. The AWS budget actions do not see the Anthropic spending, and the balance of the customer's Anthropic account is the only limit.
+2. Run `npm run baseline` before and after, with approval for each live run, and record the result.
+3. Record the change in the inventory and the change log the same day.
+
 ### B4. Unblock Claude Haiku and Sonnet (optional, in parallel)
 
 The Claude models are no longer in the plan (Titan V2, GPT-6 Luna and GPT-6 Sol are confirmed), so this is optional and only needed for a later comparison. Both steps act on behalf of the customer's account, so they need the customer's agreement through the project manager.
@@ -627,10 +645,10 @@ Then re-run the tagging check: it must return no rows. Quota increases and the M
 | CloudWatch alarms on the extract Lambda (errors, and a duration above 20 seconds) and on Bedrock throttles for Nova Pro (profile id and model id). All notify the alerts topic | `mavenscout-engine-extract-errors`, `...-extract-duration`, `mavenscout-engine-throttles-us.amazon.nova-pro-v1-0`, `...-throttles-amazon.nova-pro-v1-0` | us-east-1 | 2026-11-23, Terraform apply by the pipeline (issue 86, pending apply) | Four alarms, about 0.10 dollars a month each (estimate) |
 | Budget action at 150% of actual spend now lists the extract role next to the worker role | on `mavenscout-engine-monthly` | global | 2026-11-23, Terraform apply by the pipeline (issue 86, pending apply) | The plan of pull request 87 shows it as an update in place |
 | IAM policy that allows `secretsmanager:GetSecretValue` on `mavenscout/supabase` only, attached to `mavenscout-engine-titan-invoke` | `mavenscout-engine-secrets-read` | global | 2026-11-19, Terraform apply by the pipeline (pull request 52) | Not attached to `Loop8-ReadOnly`, see B2 |
-| Secrets Manager secret for the Anthropic API key, created empty | `mavenscout/anthropic` | us-east-1 | 2026-12-02, container by Terraform (issue 94, pending apply), value uploaded by hand with `loop8/infra/scripts/put-secret.sh` | No version until the project lead uploads the key. The value is never recorded here, see B2a |
-| Worker role statement `ReadEngineSecrets` lists `mavenscout/anthropic` next to `mavenscout/supabase`, and the setting `ANTHROPIC_SECRET_ID` (the secret name) is added to the worker and to the extract Lambda | inline policy `mavenscout-engine-worker`, `mavenscout-engine-worker`, `mavenscout-engine-extract` | us-east-1 | 2026-12-02, Terraform apply by the pipeline (issue 94, pending apply) | No code reads the setting yet. The worker and the extract Lambda are not restarted by the change |
-| Extract role statement `ReadAnthropicKey` (`secretsmanager:GetSecretValue` on `mavenscout/anthropic` only). The role then has four statements: logs, the model, the key and the counter | inline policy `mavenscout-engine-extract` | global | 2026-12-02, Terraform apply by the pipeline (issue 94, pending apply) | No other secret, bucket or queue access |
-| The read policy of the engineers also lists `mavenscout/anthropic` | `mavenscout-engine-secrets-read` | global | 2026-12-02, Terraform apply by the pipeline (issue 94, pending apply) | Updated in place, still one action and no wildcard |
+| Secrets Manager secret for the Anthropic API key, created empty | `mavenscout/anthropic` | us-east-1 | 2026-12-02, container by Terraform (pull request 96), value uploaded by hand with `loop8/infra/scripts/put-secret.sh` | Key uploaded on 2026-12-02: one version, only the key `ANTHROPIC_API_KEY`, checked without showing the value. The value is never recorded here, see B2a |
+| Worker role statement `ReadEngineSecrets` lists `mavenscout/anthropic` next to `mavenscout/supabase`, and the setting `ANTHROPIC_SECRET_ID` (the secret name) is added to the worker and to the extract Lambda | inline policy `mavenscout-engine-worker`, `mavenscout-engine-worker`, `mavenscout-engine-extract` | us-east-1 | 2026-12-02, Terraform apply by the pipeline (pull request 96) | No code reads the setting yet. The worker and the extract Lambda are not restarted by the change |
+| Extract role statement `ReadAnthropicKey` (`secretsmanager:GetSecretValue` on `mavenscout/anthropic` only). The role then has four statements: logs, the model, the key and the counter | inline policy `mavenscout-engine-extract` | global | 2026-12-02, Terraform apply by the pipeline (pull request 96) | No other secret, bucket or queue access |
+| The read policy of the engineers also lists `mavenscout/anthropic` | `mavenscout-engine-secrets-read` | global | 2026-12-02, Terraform apply by the pipeline (pull request 96) | Updated in place, still one action and no wildcard |
 
 ## Change log
 
@@ -654,3 +672,5 @@ Then re-run the tagging check: it must return no rows. Quota increases and the M
 | 2026-11-22 | Project lead: worker code updated with the new summary prompt and checks, applied by the pipeline (pull request 79). No resource changed |
 | 2026-11-23 | Project lead: the extract Lambda, its role, the route `POST /extract`, its throttling, its alarms and the extract role in the 150% budget cut are recorded in the inventory as pending apply (issue 86) |
 | 2026-12-02 | Project lead: the secret `mavenscout/anthropic` and its read access are recorded in the inventory as pending apply (issue 94) |
+| 2026-12-02 | Project lead: pull request 96 applied (1 added, 5 changed, 0 destroyed). Read only checks passed: the secret had no version, the worker role reads it and the Supabase secret, the extract role reads only it, and the setting is on the worker and the extract function and not on the api. The key was uploaded with `put-secret.sh` and checked without showing it |
+| 2026-12-02 | Project lead: the engine can call Claude Haiku 5.5 and Sonnet 5.5 through the Anthropic API by model id, and B3d describes how to switch the models. The settings stay on Nova. No resource changes |

@@ -4,7 +4,7 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2, Context } from 'aws-lambda'
 import { internalError, toApiRequest, toHttpResponse } from '../api/http'
 import { loadSettings } from '../core/settings'
-import { createBedrockTextModel } from '../models/text-model'
+import { createRoutedTextModel } from '../models/create-text-model'
 import { createAwsStore } from '../shared/aws-store'
 import { DEFAULT_LIMITS } from '../shared/limits'
 import { log } from '../shared/log'
@@ -17,7 +17,7 @@ const region = process.env.AWS_REGION ?? 'us-east-1'
 // This function has no access to the bucket, so the store only serves the daily counter.
 const store = createAwsStore({ table: process.env.JOBS_TABLE ?? '', bucket: '', region })
 const settings = loadSettings(process.env)
-const textModel = createBedrockTextModel({ requestTimeoutMs: EXTRACT_CALL_TIMEOUT_MS })
+const textModel = createRoutedTextModel({ requestTimeoutMs: EXTRACT_CALL_TIMEOUT_MS })
 
 /** Time left for the response after the last model try, in milliseconds. */
 const RESPONSE_MARGIN_MS = 2000

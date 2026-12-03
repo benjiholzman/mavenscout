@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
 import { embedText, MODEL_VERSION } from '../bedrock/titan'
 import { createSupabaseReader } from '../data/supabase'
-import { createBedrockTextModel } from '../models/text-model'
+import { createRoutedTextModel } from '../models/create-text-model'
 import type { EngineDeps } from './factory'
 
 /** Reads a secret string. The client is made on first use, with the Lambda's region and role. */
@@ -24,7 +24,7 @@ export function realEngineDeps(readObject: EngineDeps['readObject']): EngineDeps
     readObject,
     readFile: (path) => readFileSync(path, 'utf8'),
     createReader: createSupabaseReader,
-    createTextModel: () => createBedrockTextModel(),
+    createTextModel: () => createRoutedTextModel(),
     embed: embedText,
     embedModelId: MODEL_VERSION,
     readSecret: createSecretReader(),

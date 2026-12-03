@@ -53,6 +53,21 @@ Read the live numbers with these two facts in mind:
 2. Job settings: `ENGINE_VARIANT`, `FIT_MODEL`, `TEXT_MODEL`, `EMBED_MODEL`, `FIT_CAP`, `SUMMARY_COUNT`, `COMPONENTS_COUNT` (default 20, 0 turns the components call off), `PARALLEL_CALLS`, `THRESHOLD` and `PROMPT_VERSION`. The API function reads them when a job is created and saves them with the job, and the worker runs the job with those saved values. Set them on the API function. Setting them on the worker changes nothing about the calls a job makes. Each has a default, so none is required.
 3. Extract function: `JOBS_TABLE` (for the daily counter only), `EXTRACT_MODEL` and `AWS_REGION`. It has no bucket and no queue. Without `EXTRACT_MODEL` the code default is GPT-6 Sol, which is blocked for this account, so Terraform sets it (`extract_model`, Nova Pro for now).
 4. Stub engine controls: `STUB_DELAY_MS` adds a delay in milliseconds for each profile, `STUB_FAILURE_RATE` is the share of profiles (0 to 1) that fall back, and `STUB_CRASH=true` makes the engine throw. All are off when unset. They apply to the worker and to `npm run local`.
+5. Anthropic key, read only when a model id starts with `claude-`: `ANTHROPIC_API_KEY` for a local run, or `ANTHROPIC_SECRET_ID`, the name of the secret that holds a JSON object with the key `ANTHROPIC_API_KEY`, which Terraform sets on the worker and the extract function. Without either, a Claude call fails at once as a configuration error. A deployment that only uses Nova needs neither.
+
+## Models: Nova and Claude
+
+Every model call goes through one function (`createRoutedTextModel` in `src/models/create-text-model.ts`) that looks at the model id. An id that starts with `claude-` is sent to the Anthropic API with the official SDK (`src/models/anthropic-model.ts`), and any other id is sent to Bedrock Converse as before. The model of a role is a setting, so changing it is a change of that setting and never of the code that uses it.
+
+| Role | Calls | Setting | Nova model | Claude model |
+|---|---|---|---|---|
+| Fit | Fit and the components call | `FIT_MODEL` | Nova Lite, `us.amazon.nova-lite-v1:0` | Claude Haiku 5.5, `claude-haiku-5-5` |
+| Text | Written summaries | `TEXT_MODEL` | Nova Pro, `us.amazon.nova-pro-v1:0` | Claude Sonnet 5.5, `claude-sonnet-5-5` |
+| Text | Extraction of the job description | `EXTRACT_MODEL` | Nova Pro, `us.amazon.nova-pro-v1:0` | Claude Sonnet 5.5, `claude-sonnet-5-5` |
+
+Only these two Claude models are accepted. Another `claude-` id fails at once, because its parameters are not known: adding one is a line in the table of `anthropic-model.ts`. The Anthropic calls send no temperature, because Haiku 5.5 and Sonnet 5.5 reject any value but their default, and they leave reasoning off (`disabled` for Haiku, `between_tools` for Sonnet, which rejects `disabled`). The errors are given the names the retry and fail fast rules already use: 429, 5xx, 408 and 409 are retried, and 400, 401, 403 and 404 fail the job at once with `fit_model_unavailable`. A mapped error carries a code such as `anthropic_429`, never the request, the reply or the key.
+
+On the deployed engine the three settings are the Terraform variables `engine_fit_model`, `engine_text_model` and `extract_model`, and the steps to switch are in the runbook, B3d. For a local run, set the three variables and `ANTHROPIC_API_KEY`, or `ANTHROPIC_SECRET_ID` with AWS credentials that can read the secret. `npm run extract-compare -- --models=claude-haiku-5-5,claude-sonnet-5-5 --confirm-live --max-calls=2` compares the two on the sample job descriptions. It reports tokens, and the cost of a Claude id has to be worked out with the Anthropic prices and not the AWS price list. Plan: `loop8/docs/planning/model-router-plan.md`.
 
 ## Choosing the engine
 

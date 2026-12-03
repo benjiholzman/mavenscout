@@ -29,7 +29,7 @@ import {
   scoreExtraction,
   type ExpectedTerms,
 } from '../src/eval/extract-compare'
-import { createBedrockTextModel } from '../src/models/text-model'
+import { createRoutedTextModel } from '../src/models/create-text-model'
 
 const ROOT = resolve(process.cwd(), '..', '..')
 const SAMPLES = join(ROOT, 'docs', 'samples')
@@ -116,7 +116,7 @@ async function main(): Promise<void> {
 
   const ctx = await loadContext()
   console.log(`Context: ${ctx.taxonomy.items.length} expertise items, ${ctx.locationOptions.length} locations, ${ctx.languageOptions.length} languages. Prompt ${EXTRACTION_PROMPT_VERSION}. ${plannedCalls(args, tors.length)} live calls.`)
-  const textModel = createBedrockTextModel({ requestTimeoutMs: EXTRACT_CALL_TIMEOUT_MS })
+  const textModel = createRoutedTextModel({ requestTimeoutMs: EXTRACT_CALL_TIMEOUT_MS })
 
   const keyword = newRow('keyword extractor (no call)')
   const modelRows = new Map(args.models.map((m) => [m, newRow(m)]))
