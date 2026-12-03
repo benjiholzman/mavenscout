@@ -91,12 +91,12 @@ test('random strings are URL safe and differ', () => {
   assert.notEqual(a, b)
 })
 
-test('the login address uses the code flow with S256, the two scopes and the exact return address', () => {
+test('the login address uses the code flow with S256, the openid scope and the exact return address', () => {
   const u = new URL(buildLoginUrl(cfg, 'st', 'ch'))
   assert.equal(u.origin + u.pathname, 'https://login.example.com/oauth2/authorize')
   assert.equal(u.searchParams.get('response_type'), 'code')
   assert.equal(u.searchParams.get('client_id'), 'client-1')
-  assert.equal(u.searchParams.get('scope'), 'openid email')
+  assert.equal(u.searchParams.get('scope'), 'openid')
   assert.equal(u.searchParams.get('redirect_uri'), 'https://app.example.com/')
   assert.equal(u.searchParams.get('state'), 'st')
   assert.equal(u.searchParams.get('code_challenge'), 'ch')

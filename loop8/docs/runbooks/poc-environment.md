@@ -307,11 +307,11 @@ Order, the first time:
 
 1. The change set of `loop8/infra/bootstrap/bootstrap.yaml` that gives the apply role the CloudFront and Cognito actions. It is reviewed and run by the project lead before the pull request is merged, as the first change set was. Without it the apply fails with access denied.
 2. Merge the pull request, so the pipeline creates the resources and puts the authorizer on the routes. From that apply the API answers 401 to a call without a token.
-3. Create the test user: `loop8/infra/scripts/create-test-user.sh <email>`. It asks for the password with the typing hidden. The same script resets the password.
+3. Create the test user: `loop8/infra/scripts/create-test-user.sh <user name>` (for example `loop8-test`, any name of 3 to 64 letters, digits and `. _ + -`, with no email address). It asks for the password with the typing hidden. The same script resets the password.
 4. Publish the app: `loop8/infra/scripts/deploy-frontend.sh`, after `--dry-run`. It builds `origin/loop8-develop` in a clean temporary worktree, whatever is checked out locally, and prints the commit it built. It looks up the engine address, the login values, the bucket and the distribution by name, and reads the Supabase values from the git ignored `.env`. To publish a newer `loop8-develop`, run it again.
 5. The project manager gives the customer the link and the password in two separate messages. The password is changed after the demo, with the same script.
 
-Scripts that call the API from a terminal, such as `npm run baseline`, need a token that lasts one hour: `export ENGINE_ID_TOKEN=$(loop8/infra/scripts/get-engine-token.sh <email>)`. The call to Cognito is public, so with `COGNITO_CLIENT_ID` set no AWS role is needed.
+Scripts that call the API from a terminal, such as `npm run baseline`, need a token that lasts one hour: `export ENGINE_ID_TOKEN=$(loop8/infra/scripts/get-engine-token.sh <user name>)`. The call to Cognito is public, so with `COGNITO_CLIENT_ID` set no AWS role is needed.
 
 A person who runs the app locally against the real engine needs `VITE_ENGINE_URL`, `VITE_COGNITO_DOMAIN` and `VITE_COGNITO_CLIENT_ID` in the `.env`, and signs in with the same account. Without `VITE_ENGINE_URL` the app runs the placeholder extraction and scoring with fixed results. The engine address is read with `aws apigatewayv2 get-apis`, so it can only be looked up by someone with AWS access, and the project lead gives it to the others.
 

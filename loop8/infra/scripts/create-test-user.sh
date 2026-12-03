@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Create, or reset the password of, the test user of the hosted app, without showing the password.
 #
-# Usage: loop8/infra/scripts/create-test-user.sh <email>
+# Usage: loop8/infra/scripts/create-test-user.sh <user name>
+# Example: loop8/infra/scripts/create-test-user.sh loop8-test
+#
+# The user name is any name of 3 to 64 letters, digits and the characters . _ + - . The user has no email address.
 #
 # The user pool only lets an administrator create users. The password is asked for with the typing
 # hidden and is sent to Cognito from a temporary file readable only by you, so it is never in the
@@ -10,12 +13,12 @@
 # permanent, so the user is not asked to change it at the first login.
 set -euo pipefail
 
-if [ "$#" -ne 1 ] || [[ "$1" != *@*.* ]]; then
-  echo "Usage: $0 <email>" >&2
+if [ "$#" -ne 1 ] || ! [[ "$1" =~ ^[A-Za-z0-9._+-]{3,64}$ ]]; then
+  echo "Usage: $0 <user name>   (3 to 64 letters, digits and . _ + - )" >&2
   exit 2
 fi
 
-email="$1"
+username="$1"
 region="${AWS_REGION:-us-east-1}"
 
 # Show where this will run before anything is written.
@@ -23,7 +26,7 @@ arn=$(aws sts get-caller-identity --query Arn --output text)
 account=$(aws sts get-caller-identity --query Account --output text)
 echo "Role:    ${arn##*:}"
 echo "Account: ending in ${account: -4}"
-echo "User:    ${email} (${region})"
+echo "User:    ${username} (${region})"
 read -r -p "Is this the MavenScout account? Type yes to continue: " answer
 [ "$answer" = "yes" ] || { echo "Cancelled." >&2; exit 1; }
 
@@ -45,17 +48,16 @@ tmp=$(mktemp)
 chmod 600 "$tmp"
 trap 'rm -f "$tmp"' EXIT
 
-if aws cognito-idp admin-get-user --region "$region" --user-pool-id "$pool_id" --username "$email" >/dev/null 2>&1; then
+if aws cognito-idp admin-get-user --region "$region" --user-pool-id "$pool_id" --username "$username" >/dev/null 2>&1; then
   echo "The user exists. Its password will be reset."
 else
-  # SUPPRESS: no email is sent, the project manager hands over the link and the password.
-  aws cognito-idp admin-create-user --region "$region" --user-pool-id "$pool_id" --username "$email" \
-    --user-attributes "Name=email,Value=${email}" "Name=email_verified,Value=true" \
+  # SUPPRESS: nothing is sent, the project manager hands over the link and the password.
+  aws cognito-idp admin-create-user --region "$region" --user-pool-id "$pool_id" --username "$username" \
     --message-action SUPPRESS >/dev/null
   echo "User created."
 fi
 
-export POOL_ID="$pool_id" USER_NAME="$email" NEW_PASSWORD="$password"
+export POOL_ID="$pool_id" USER_NAME="$username" NEW_PASSWORD="$password"
 python3 - "$tmp" <<'PY'
 import json, os, sys
 with open(sys.argv[1], "w") as f:
@@ -65,4 +67,4 @@ PY
 unset NEW_PASSWORD password again
 
 aws cognito-idp admin-set-user-password --region "$region" --cli-input-json "file://${tmp}" >/dev/null
-echo "Password set for ${email}. The temporary file was deleted."
+echo "Password set for ${username}. The temporary file was deleted."

@@ -51,6 +51,11 @@ run "pool_is_closed_to_self_sign_up_and_recovery" {
   }
 
   assert {
+    condition     = aws_cognito_user_pool.this.username_attributes == null || length(aws_cognito_user_pool.this.username_attributes) == 0
+    error_message = "Users sign in with a plain user name, not with an email address"
+  }
+
+  assert {
     condition     = aws_cognito_user_pool.this.deletion_protection == "INACTIVE"
     error_message = "The pool must be destroyable at the decommission"
   }
@@ -70,8 +75,8 @@ run "client_is_public_and_uses_the_code_flow" {
   }
 
   assert {
-    condition     = toset(aws_cognito_user_pool_client.app.allowed_oauth_scopes) == toset(["openid", "email"])
-    error_message = "Only the openid and email scopes"
+    condition     = toset(aws_cognito_user_pool_client.app.allowed_oauth_scopes) == toset(["openid"])
+    error_message = "Only the openid scope, the users have no email address"
   }
 
   assert {

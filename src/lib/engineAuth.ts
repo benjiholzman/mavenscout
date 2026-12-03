@@ -64,7 +64,7 @@ export function buildLoginUrl(cfg: AuthConfig, state: string, challenge: string)
   const q = new URLSearchParams({
     client_id: cfg.clientId,
     response_type: 'code',
-    scope: 'openid email',
+    scope: 'openid',
     redirect_uri: cfg.redirectUri,
     state,
     code_challenge: challenge,

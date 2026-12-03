@@ -1,4 +1,4 @@
-# Login for the test environment. One user pool where only an administrator creates users (the one
+# Login for the test environment. One user pool, with plain user names and no email address, where only an administrator creates users (the one
 # shared test user is created by loop8/infra/scripts/create-test-user.sh, never by Terraform, so no
 # password is in the code or in the state), and one app client for the browser. The HTTP API of the
 # engine checks the ID tokens of this pool. The sign in inside the app stays simulated.
@@ -6,9 +6,8 @@
 data "aws_region" "current" {}
 
 resource "aws_cognito_user_pool" "this" {
-  name                = "${var.name_prefix}-users"
-  username_attributes = ["email"]
-  mfa_configuration   = "OFF"
+  name              = "${var.name_prefix}-users"
+  mfa_configuration = "OFF"
 
   # Closed pool: no sign up page, no self service recovery. The project lead creates and resets users.
   admin_create_user_config {
@@ -45,7 +44,7 @@ resource "aws_cognito_user_pool_client" "app" {
 
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
-  allowed_oauth_scopes                 = ["openid", "email"]
+  allowed_oauth_scopes                 = ["openid"]
   supported_identity_providers         = ["COGNITO"]
   callback_urls                        = var.callback_urls
   logout_urls                          = var.logout_urls

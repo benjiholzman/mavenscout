@@ -2,7 +2,7 @@
 # Print a one hour ID token for the engine API, for scripts that call it from a terminal, such as
 # `npm run baseline`. The API answers 401 to a call without one.
 #
-# Usage: export ENGINE_ID_TOKEN=$(loop8/infra/scripts/get-engine-token.sh <email>)
+# Usage: export ENGINE_ID_TOKEN=$(loop8/infra/scripts/get-engine-token.sh <user name>)
 #
 # The password is asked for with the typing hidden and is sent to Cognito from a temporary file
 # readable only by you, never in the command line. Only the token goes to the standard output, all
@@ -11,12 +11,12 @@
 # looked up with your AWS role.
 set -euo pipefail
 
-if [ "$#" -ne 1 ] || [[ "$1" != *@*.* ]]; then
-  echo "Usage: export ENGINE_ID_TOKEN=\$($0 <email>)" >&2
+if [ "$#" -ne 1 ] || [ -z "$1" ]; then
+  echo "Usage: export ENGINE_ID_TOKEN=\$($0 <user name>)" >&2
   exit 2
 fi
 
-email="$1"
+username="$1"
 region="${AWS_REGION:-us-east-1}"
 client_id="${COGNITO_CLIENT_ID:-}"
 
@@ -29,7 +29,7 @@ if [ -z "$client_id" ]; then
   [ -n "$client_id" ] && [ "$client_id" != "None" ] || { echo "App client not found." >&2; exit 1; }
 fi
 
-read -r -s -p "Password for ${email} (hidden): " password >&2
+read -r -s -p "Password for ${username} (hidden): " password >&2
 echo >&2
 [ -n "$password" ] || { echo "Empty password." >&2; exit 1; }
 
@@ -37,7 +37,7 @@ tmp=$(mktemp)
 chmod 600 "$tmp"
 trap 'rm -f "$tmp"' EXIT
 
-export CLIENT_ID="$client_id" USER_NAME="$email" USER_PASSWORD="$password"
+export CLIENT_ID="$client_id" USER_NAME="$username" USER_PASSWORD="$password"
 python3 - "$tmp" <<'PY'
 import json, os, sys
 with open(sys.argv[1], "w") as f:
