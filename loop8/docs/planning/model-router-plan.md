@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Built and checked offline on 2026-12-02 (section 8). The live check with the Anthropic API is pending |
+| Status | Built on 2026-12-02, merged as pull request 98 (`3ce50ce`) and applied on 2026-12-03 (section 8). The live check with the Anthropic API is pending |
 | Phase | P3 (model roles and access) |
 | Task | Let each model role of the engine use a Nova model or a Claude model by changing a setting, so the models can be swapped when the project lead asks, with no change to the calls that use them |
 | Owner | Guillermo Sandoval |
@@ -92,5 +92,6 @@ Built on 2026-12-02 on branch `feature/model-router`, as planned in section 3.
 3. Tests: the engine suite went from 520 to 543, all passing, with the type check and the build. The new tests cover the routing, the request shape, the absence of sampling parameters, the thinking values, an unlisted Claude model, text and usage mapping, the error mapping with the retry and fail fast rules, the absence of request, reply and key in errors, the request timeout, and the key loading from the environment and from the secret.
 4. Zip sizes, measured: api 324,060 bytes before and after, extract from 496,336 to 753,567 and worker from 541,931 to 788,507.
 5. Smoke test of 2026-12-02, outside the repository: one call of 18 input tokens and 4 output tokens to each of `claude-haiku-5-5` with `thinking: disabled` and `claude-sonnet-5-5` with `thinking: between_tools`, both answered with the stored key, in 0.7 and 1.0 seconds. This shows the key and the two thinking values work. It did not go through the router.
+6. Merged on 2026-12-03 as pull request 98 (merge commit `3ce50ce`). The plan showed 0 to add, 2 to change and 0 to destroy, the code of the worker and of the extract Lambda, and the apply finished with the same counts. Read only checks: both functions Active and updated, the api function unchanged, the model settings on Nova, and `ANTHROPIC_SECRET_ID` on the worker and the extract function.
 
-Still open: the live check through the router (criterion 6) and the decisions of sections 4.5 and 4.6.
+Still open: the live check through the router with the Claude models (criterion 6) and the decision of section 4.6, the spending limit and the fallback, which has to be taken before the switch to the Claude set. The decision of section 4.5 was overtaken on 2026-12-03: Amazon Ergo replaced Nova Pro (`ergo-model-plan.md`).
