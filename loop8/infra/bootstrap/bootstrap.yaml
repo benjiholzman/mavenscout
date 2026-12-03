@@ -496,6 +496,13 @@ Resources:
                 Action:
                   - cognito-idp:CreateUserPool
                 Resource: "*"
+              # DescribeUserPoolDomain does not accept a resource, so it cannot be limited to a pool.
+              # Terraform calls it to wait for the login domain to become active.
+              - Sid: FrontendCognitoDescribeDomain
+                Effect: Allow
+                Action:
+                  - cognito-idp:DescribeUserPoolDomain
+                Resource: "*"
               - Sid: FrontendCognitoManage
                 Effect: Allow
                 Action:
@@ -509,7 +516,6 @@ Resources:
                   - cognito-idp:UpdateUserPoolClient
                   - cognito-idp:DeleteUserPoolClient
                   - cognito-idp:CreateUserPoolDomain
-                  - cognito-idp:DescribeUserPoolDomain
                   - cognito-idp:UpdateUserPoolDomain
                   - cognito-idp:DeleteUserPoolDomain
                   - cognito-idp:TagResource
