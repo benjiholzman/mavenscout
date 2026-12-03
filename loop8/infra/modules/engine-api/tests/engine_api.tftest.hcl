@@ -474,3 +474,34 @@ run "anthropic_setting_is_left_out_when_empty" {
     error_message = "With no secret name neither function gets the setting"
   }
 }
+
+run "worker_and_extract_may_call_ergo_through_the_us_profile_only" {
+  command = plan
+
+  variables {
+    worker_model_ids          = ["amazon.titan-embed-text-v2:0"]
+    worker_profile_model_ids  = ["amazon.nova-lite-v1:0", "amazon.ergo-1.0"]
+    extract_profile_model_ids = ["amazon.ergo-1.0"]
+    profile_regions           = ["us-east-1", "us-east-2", "us-west-2"]
+  }
+
+  assert {
+    condition     = length([for s in data.aws_iam_policy_document.worker.statement : s.resources if s.sid == "InvokeEngineModels"][0]) == 9
+    error_message = "One resource for Titan, and four for each of Nova Lite and Ergo: the profile and the model in three regions"
+  }
+
+  assert {
+    condition     = contains([for s in data.aws_iam_policy_document.worker.statement : s.resources if s.sid == "InvokeEngineModels"][0], "arn:aws:bedrock:us-east-1:000000000000:inference-profile/us.amazon.ergo-1.0") && contains([for s in data.aws_iam_policy_document.worker.statement : s.resources if s.sid == "InvokeEngineModels"][0], "arn:aws:bedrock:us-east-2::foundation-model/amazon.ergo-1.0")
+    error_message = "The worker may call the US profile of Ergo and the model in us-east-2, where that profile routes from us-east-1"
+  }
+
+  assert {
+    condition     = length([for s in data.aws_iam_policy_document.extract.statement : s.resources if s.sid == "InvokeExtractModel"][0]) == 4 && contains([for s in data.aws_iam_policy_document.extract.statement : s.resources if s.sid == "InvokeExtractModel"][0], "arn:aws:bedrock:us-east-1:000000000000:inference-profile/us.amazon.ergo-1.0")
+    error_message = "The extract role may call Ergo only, through the profile and the model in three regions"
+  }
+
+  assert {
+    condition     = alltrue([for s in concat(data.aws_iam_policy_document.worker.statement, data.aws_iam_policy_document.extract.statement) : alltrue([for r in s.resources : !strcontains(r, "global.") && r != "*"]) if contains(["InvokeEngineModels", "InvokeExtractModel"], s.sid)])
+    error_message = "No wildcard resource and no global profile: only the US profile of Ergo is allowed"
+  }
+}
