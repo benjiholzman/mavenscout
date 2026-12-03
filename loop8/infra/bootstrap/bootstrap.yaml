@@ -180,6 +180,15 @@ Resources:
                   - s3:DeleteObject
                 Resource:
                   - !Sub "${TerraformStateBucket.Arn}/*.tflock"
+              # Terraform reads the version of the secret that holds the generated password of the shared
+              # test user, to refresh its state. ReadOnlyAccess does not allow reading a secret value. The
+              # same password is already in the state that this role reads, so this adds no new exposure.
+              - Sid: ReadTestUserSecret
+                Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource:
+                  - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:${ProjectPrefix}/test-user-*"
       Tags:
         - Key: aws-apn-id-916873233657
           Value: !Ref PartnerTagValue
@@ -496,6 +505,13 @@ Resources:
                 Action:
                   - cognito-idp:CreateUserPool
                 Resource: "*"
+              # DescribeUserPoolDomain does not accept a resource, so it cannot be limited to a pool.
+              # Terraform calls it to wait for the login domain to become active.
+              - Sid: FrontendCognitoDescribeDomain
+                Effect: Allow
+                Action:
+                  - cognito-idp:DescribeUserPoolDomain
+                Resource: "*"
               - Sid: FrontendCognitoManage
                 Effect: Allow
                 Action:
@@ -509,7 +525,6 @@ Resources:
                   - cognito-idp:UpdateUserPoolClient
                   - cognito-idp:DeleteUserPoolClient
                   - cognito-idp:CreateUserPoolDomain
-                  - cognito-idp:DescribeUserPoolDomain
                   - cognito-idp:UpdateUserPoolDomain
                   - cognito-idp:DeleteUserPoolDomain
                   - cognito-idp:TagResource

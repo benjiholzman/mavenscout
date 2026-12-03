@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved by the project lead on 2026-12-03. The customer approved hosting the app for testing in the session of 2026-12-03, and the project manager records that in writing. Built and checked offline on 2026-12-03 (section 8). Nothing exists in AWS for it yet |
+| Status | Approved by the project lead on 2026-12-03. The customer approved hosting the app for testing in the session of 2026-12-03, and the project manager records that in writing. Built, merged as pull request 104 and applied on 2026-12-03 (section 8). The check by the testers is pending |
 | Phase | P3 (demo environment), also supports the P4 validation and the demo |
 | Task | Publish the built app in the POC environment so the project lead, the engineers and the customer can test it with a link and no local install, and make the engine API accept only calls that carry a Cognito login, so nobody else can start model calls. Everything is created by Terraform and the app is published by the pipeline, with no deploy script |
 | Owner | Guillermo Sandoval |
@@ -100,3 +100,11 @@ Built on 2026-12-03 on branch `feature/103-frontend-hosting`, from the tip of `o
 7. Read only look at the account on 2026-12-03, before the apply: the managed cache policy `Managed-CachingOptimized` that the distribution uses exists, there is no user pool, no distribution and no frontend bucket, and the secret `mavenscout/supabase` holds exactly the two keys the workflow reads. Whether the login domain prefix is free in the region cannot be shown by a read, so the apply will fail with a clear error if it is taken.
 
 Not verified: the Terraform plan of the pipeline (expected 16 additions and 5 changes in place, with no destruction), the second change set, the workflow in GitHub, the behavior of the authorizer with a real token, the hosted login with the real pool, the fallback of CloudFront to `index.html`, and whether `aws_cognito_user` accepts the generated password against the real pool. Those need the change set and the apply. The sign in inside the app, the Supabase key in the site files and the per user limits are as described in sections 3 and 4.
+
+Merged on 2026-12-03 as pull request 104 (merge commit `526d94e`). The plan of the pipeline showed 16 to add, 5 to change and 0 to destroy, as expected. Three reviewed change sets of the bootstrap stack ran before and during the apply, each modifying only the policies of the apply role.
+
+The first apply created everything and then stopped at the Cognito login domain. Terraform waits for a new domain with `DescribeUserPoolDomain`, which does not accept a resource, so the statement that limited the Cognito actions to the pool did not cover it. The statement `FrontendCognitoDescribeDomain` was added in a change set and in a pull request, and the failed job was run again: Terraform replaced the domain, which it had left pending, with 1 added and 1 destroyed. Nothing else was left to change. The frontend workflow had already published the app, because it read the outputs from the state that the first apply saved.
+
+Read only checks after the apply. The three routes answer 401 without a token and with an invalid one. The generated password of the test user gives a token through the command line flow, and the API accepts it (a 404 for a job that does not exist, not a 401). The site answers 200 on `/` and on `/openings`, HTTP is redirected to HTTPS, and the security headers and the no cache setting of `index.html` are present. The hosted login answers, and a callback that is not allowed goes to the error page of Cognito and not to the address that was given. The published bundle carries the login host, the engine address and the default role. The log of the frontend workflow showed no engine address, CloudFront address, bucket name, Supabase value or token. It showed the account number once, in the role that the credentials step prints from the repository variable, as the logs of the Terraform workflow already did.
+
+Not verified: a person signing in with a browser and running a ranking, which is the check by the testers, and `npm run baseline` with a token.
