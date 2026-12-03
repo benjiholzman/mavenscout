@@ -3,3 +3,33 @@ output "engine_api_url" {
   value       = module.engine_api.api_url
   sensitive   = true
 }
+
+output "frontend_url" {
+  description = "Address of the hosted test app. Public by design, the site files are public and the engine needs the login"
+  value       = "https://${module.frontend.domain_name}"
+}
+
+output "frontend_bucket" {
+  description = "Bucket that deploy-frontend.sh uploads the built app to"
+  value       = module.frontend.bucket_name
+}
+
+output "frontend_distribution_id" {
+  description = "Id of the CloudFront distribution, for the cache invalidation"
+  value       = module.frontend.distribution_id
+}
+
+output "cognito_user_pool_id" {
+  description = "Id of the Cognito user pool of the test users"
+  value       = module.auth.user_pool_id
+}
+
+output "cognito_client_id" {
+  description = "Id of the Cognito app client. Public, the browser sends it"
+  value       = module.auth.client_id
+}
+
+output "cognito_login_domain" {
+  description = "Host name of the hosted login, without the scheme"
+  value       = module.auth.login_domain
+}
