@@ -367,8 +367,9 @@ resource "aws_lambda_event_source_mapping" "worker" {
 }
 
 # ---------------------------------------------------------------------------
-# HTTP API with three routes. Route throttling is the main protection while the
-# sign in of the app is mocked. POST /extract also has a daily cap in its Lambda.
+# HTTP API with three routes. When jwt_issuer is set the routes accept only a valid Cognito ID token and
+# API Gateway answers 401 before any function or model runs. Without it the routes are open and the
+# protection is the route throttling and the daily caps (POST /extract has one in its Lambda).
 # ---------------------------------------------------------------------------
 
 resource "aws_apigatewayv2_api" "engine" {
@@ -378,7 +379,25 @@ resource "aws_apigatewayv2_api" "engine" {
   cors_configuration {
     allow_origins = var.app_origins
     allow_methods = ["GET", "POST"]
-    allow_headers = ["content-type", "idempotency-key"]
+    allow_headers = ["authorization", "content-type", "idempotency-key"]
+  }
+}
+
+locals {
+  jwt_enabled = var.jwt_issuer != ""
+}
+
+resource "aws_apigatewayv2_authorizer" "jwt" {
+  count = local.jwt_enabled ? 1 : 0
+
+  api_id           = aws_apigatewayv2_api.engine.id
+  authorizer_type  = "JWT"
+  identity_sources = ["$request.header.Authorization"]
+  name             = "${var.name_prefix}-cognito"
+
+  jwt_configuration {
+    audience = var.jwt_audience
+    issuer   = var.jwt_issuer
   }
 }
 
@@ -390,17 +409,21 @@ resource "aws_apigatewayv2_integration" "api" {
 }
 
 resource "aws_apigatewayv2_route" "start_job" {
-  #checkov:skip=CKV_AWS_309:sign in is mocked in the app, so there is no identity to check. The protection is throttling, the daily job cap and the jobs at once
-  api_id    = aws_apigatewayv2_api.engine.id
-  route_key = "POST /jobs"
-  target    = "integrations/${aws_apigatewayv2_integration.api.id}"
+  #checkov:skip=CKV_AWS_309:the route has a JWT authorizer whenever jwt_issuer is set. Without it the sign in of the app is mocked and the protection is throttling, the daily job cap and the jobs at once
+  api_id             = aws_apigatewayv2_api.engine.id
+  route_key          = "POST /jobs"
+  target             = "integrations/${aws_apigatewayv2_integration.api.id}"
+  authorization_type = local.jwt_enabled ? "JWT" : "NONE"
+  authorizer_id      = local.jwt_enabled ? aws_apigatewayv2_authorizer.jwt[0].id : null
 }
 
 resource "aws_apigatewayv2_route" "get_job" {
-  #checkov:skip=CKV_AWS_309:sign in is mocked in the app, so there is no identity to check. The protection is throttling, the daily job cap and the jobs at once
-  api_id    = aws_apigatewayv2_api.engine.id
-  route_key = "GET /jobs/{id}"
-  target    = "integrations/${aws_apigatewayv2_integration.api.id}"
+  #checkov:skip=CKV_AWS_309:the route has a JWT authorizer whenever jwt_issuer is set. Without it the sign in of the app is mocked and the protection is throttling, the daily job cap and the jobs at once
+  api_id             = aws_apigatewayv2_api.engine.id
+  route_key          = "GET /jobs/{id}"
+  target             = "integrations/${aws_apigatewayv2_integration.api.id}"
+  authorization_type = local.jwt_enabled ? "JWT" : "NONE"
+  authorizer_id      = local.jwt_enabled ? aws_apigatewayv2_authorizer.jwt[0].id : null
 }
 
 resource "aws_apigatewayv2_integration" "extract" {
@@ -411,10 +434,12 @@ resource "aws_apigatewayv2_integration" "extract" {
 }
 
 resource "aws_apigatewayv2_route" "extract" {
-  #checkov:skip=CKV_AWS_309:sign in is mocked in the app, so there is no identity to check. The protection is throttling, the daily cap of 300 extractions and the 150 percent budget cut of the extract role
-  api_id    = aws_apigatewayv2_api.engine.id
-  route_key = "POST /extract"
-  target    = "integrations/${aws_apigatewayv2_integration.extract.id}"
+  #checkov:skip=CKV_AWS_309:the route has a JWT authorizer whenever jwt_issuer is set. Without it the sign in of the app is mocked and the protection is throttling, the daily cap of 300 extractions and the 150 percent budget cut of the extract role
+  api_id             = aws_apigatewayv2_api.engine.id
+  route_key          = "POST /extract"
+  target             = "integrations/${aws_apigatewayv2_integration.extract.id}"
+  authorization_type = local.jwt_enabled ? "JWT" : "NONE"
+  authorizer_id      = local.jwt_enabled ? aws_apigatewayv2_authorizer.jwt[0].id : null
 }
 
 resource "aws_apigatewayv2_stage" "default" {

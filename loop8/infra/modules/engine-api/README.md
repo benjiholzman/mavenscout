@@ -7,7 +7,7 @@ The compute and front door of the engine walking skeleton: the api, worker and e
 1. Packages `dist/api/index.mjs`, `dist/worker/index.mjs` and `dist/extract/index.mjs` (the esbuild output of `loop8/engine`) with the archive provider, so an unchanged build does not update the functions.
 2. Creates the api Lambda (10 seconds), the worker Lambda (180 seconds) and the extract Lambda (25 seconds, 512 MB), their roles with inline policies scoped to the engine resources, and log groups with 14 days of retention.
 3. Maps the jobs queue to the worker, one job per invocation and at most `max_jobs_at_once` at the same time.
-4. Creates the HTTP API with `POST /jobs`, `GET /jobs/{id}` and `POST /extract`, route throttling (the extraction route has its own, lower limits) and the invoke permissions. The extract Lambda timeout stays below the 30 seconds that API Gateway allows an HTTP API integration.
+4. Creates the HTTP API with `POST /jobs`, `GET /jobs/{id}` and `POST /extract`, a JWT authorizer on the three routes when `jwt_issuer` is set (a call without a valid Cognito ID token is answered 401 before any function or model runs, and without `jwt_issuer` the routes are open as before), `authorization` in the allowed CORS headers, route throttling (the extraction route has its own, lower limits) and the invoke permissions. The extract Lambda timeout stays below the 30 seconds that API Gateway allows an HTTP API integration.
 
 ## Access of the worker
 

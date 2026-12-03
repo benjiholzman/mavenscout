@@ -48,6 +48,18 @@ variable "app_origins" {
   type        = list(string)
 }
 
+variable "jwt_issuer" {
+  description = "Issuer of the Cognito ID tokens the routes accept, for example https://cognito-idp.<region>.amazonaws.com/<pool id>. Empty means no authorizer and the routes are open, as before"
+  type        = string
+  default     = ""
+}
+
+variable "jwt_audience" {
+  description = "Client ids the ID tokens must be issued for. Used only when jwt_issuer is set"
+  type        = list(string)
+  default     = []
+}
+
 variable "api_rate_limit" {
   description = "Route throttling, requests per second. Estimate, adjust after the first runs"
   type        = number
