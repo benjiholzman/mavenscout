@@ -174,3 +174,27 @@ variable "extract_burst_limit" {
   type        = number
   default     = 3
 }
+
+variable "auth_domain_prefix" {
+  description = "Prefix of the hosted login address of the test environment, <prefix>.auth.<region>.amazoncognito.com. It must be unique in the region, and the apply fails if it is taken"
+  type        = string
+  default     = "mavenscout-poc-login"
+}
+
+variable "require_login" {
+  description = "When true the three routes of the engine API accept only a Cognito ID token. Set false to open them again, for example if the login breaks"
+  type        = bool
+  default     = true
+}
+
+variable "enable_cli_login" {
+  description = "Allow the user and password flow on the Cognito app client, used only by loop8/infra/scripts/get-engine-token.sh so the baseline can call the API"
+  type        = bool
+  default     = true
+}
+
+variable "test_username" {
+  description = "User name of the one shared test user of the hosted app, a plain name with no email address. Its generated password is in the secret mavenscout/test-user"
+  type        = string
+  default     = "loop8-test"
+}

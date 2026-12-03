@@ -299,6 +299,27 @@ To switch to the Claude set, one small pull request changes the defaults of the 
 2. Run `npm run baseline` before and after, with approval for each live run, and record the result.
 3. Record the change in the inventory and the change log the same day.
 
+### B5. Hosted test app and its login
+
+Plan: `loop8/docs/planning/frontend-hosting-plan.md`. The app is published on a CloudFront address, and the three routes of the engine API accept only a Cognito ID token, so only a person with the test account can start model calls. The site files are public. Terraform creates the pool, the test user, the bucket and the distribution (modules `auth` and `frontend`), and the workflow `.github/workflows/frontend.yml` publishes the app. Nothing is deployed by hand.
+
+Order, the first time:
+
+1. The change sets of `loop8/infra/bootstrap/bootstrap.yaml` that give the apply role the CloudFront and Cognito actions, the write and read of the test user secret, the read of the Supabase secret, the upload to the frontend bucket and the invalidation. They are reviewed and run by the project lead before the pull request is merged, as the first change set was. Without them the apply fails with access denied.
+2. Merge the pull request. The Terraform workflow creates the resources and puts the authorizer on the routes, and the frontend workflow builds and publishes the app. From the apply the API answers 401 to a call without a token. If the frontend workflow reached the outputs before the apply created the bucket, it stops with a message, and it is run again from the pull request (`gh run rerun`) once the apply has finished.
+3. Read the test user and its generated password: `aws secretsmanager get-secret-value --secret-id mavenscout/test-user --query SecretString --output text`. The user name is `loop8-test` unless the variable `test_username` says otherwise.
+4. The project manager gives the customer the link and the password in two separate messages. The link is the output `frontend_url`. To change the password, replace the generated value (`terraform taint random_password.test_user` in a pull request that applies it) and read the secret again.
+
+The workflow publishes again on every merge to `loop8-develop` that touches the app, so the hosted app shows what is in `loop8-develop`. Its logs are public, so every address and value it reads is masked.
+
+The password is in the Terraform state and in the secret. The roles of the pipeline that read the state and the administrators can read it. This is accepted because it protects a temporary test login, and it differs from the secrets of the engine, whose values are uploaded by hand so they are never in the state.
+
+Scripts that call the API from a terminal, such as `npm run baseline`, need a token that lasts one hour: `export ENGINE_ID_TOKEN=$(loop8/infra/scripts/get-engine-token.sh <user name>)`. It is a helper for the developer and deploys nothing. The call to Cognito is public, so with `COGNITO_CLIENT_ID` set no AWS role is needed.
+
+A person who runs the app locally against the real engine needs `VITE_ENGINE_URL`, `VITE_COGNITO_DOMAIN` and `VITE_COGNITO_CLIENT_ID` in the `.env`, and signs in with the same account. Without `VITE_ENGINE_URL` the app runs the placeholder extraction and scoring with fixed results. The engine address is read with `aws apigatewayv2 get-apis`, so it can only be looked up by someone with AWS access, and the project lead gives it to the others.
+
+If the login breaks and the API has to be opened again, set `require_login` to false in `loop8/infra/variables.tf` and merge. That is a change of the customer's environment and needs the approval of the project lead.
+
 ### B4. Unblock Claude Haiku and Sonnet (optional, in parallel)
 
 The Claude models are no longer in the plan (Titan V2, GPT-6 Luna and GPT-6 Sol are confirmed), so this is optional and only needed for a later comparison. Both steps act on behalf of the customer's account, so they need the customer's agreement through the project manager.
@@ -601,6 +622,8 @@ aws secretsmanager delete-secret --region $AWS_REGION \
 aws budgets delete-budget --account-id $ACCOUNT_ID --budget-name mavenscout-dev-monthly
 ```
 
+The hosted test app (B5) is removed by `terraform destroy`: the distribution takes several minutes to delete, the bucket is emptied because of `force_destroy`, and the user pool and its user go with the pool.
+
 Then re-run the tagging check: it must return no rows. Quota increases and the Marketplace subscriptions created by the first model calls are not resources and need no teardown.
 
 ---
@@ -653,6 +676,13 @@ Then re-run the tagging check: it must return no rows. Quota increases and the M
 | Extract role statement `ReadAnthropicKey` (`secretsmanager:GetSecretValue` on `mavenscout/anthropic` only). The role then has four statements: logs, the model, the key and the counter | inline policy `mavenscout-engine-extract` | global | 2026-12-02, Terraform apply by the pipeline (pull request 96) | No other secret, bucket or queue access |
 | The read policy of the engineers also lists `mavenscout/anthropic` | `mavenscout-engine-secrets-read` | global | 2026-12-02, Terraform apply by the pipeline (pull request 96) | Updated in place, still one action and no wildcard |
 | Amazon Ergo 1.0 through the `us.` profile (the profile and the model in us-east-1, us-east-2 and us-west-2) is added to the worker role, replaces Nova Pro in the extract role, and is added to the policy of the engineers, where Nova Pro is removed. The settings `TEXT_MODEL` of the api and `EXTRACT_MODEL` of the extract Lambda become `us.amazon.ergo-1.0` | inline policies `mavenscout-engine-worker` and `mavenscout-engine-extract`, managed policy `mavenscout-engine-bedrock-invoke`, Lambdas `mavenscout-engine-api` and `mavenscout-engine-extract` | global and us-east-1 | 2026-12-03, Terraform apply by the pipeline (pull request 100) | Updated in place, no wildcard. The code of the worker and of the extract Lambda changes in the same apply. `FIT_MODEL` stays Nova Lite. The Nova Pro token and throttle alarms stay in place, with nothing to measure. Checked read only after the apply: the settings are as listed, and a policy simulation one resource at a time allowed the Ergo US profile and the model in us-east-1 and us-east-2 for the worker, the extract role and the engineers, denied the global profile of Ergo and Nova Pro for all three, and denied Nova Lite to the extract role |
+| Cognito user pool for the test users, closed to self sign up, one app client for the browser and the hosted login domain | `mavenscout-engine-users`, `mavenscout-engine-app`, domain prefix `mavenscout-poc-login` | us-east-1 | 2026-12-03, Terraform apply by the pipeline (issue 103, pending apply) | Plain user names, no email address, see B5 |
+| The shared test user and its generated password, and the secret that holds both | user `loop8-test`, secret `mavenscout/test-user` | us-east-1 | 2026-12-03, Terraform apply by the pipeline (issue 103, pending apply) | The password is generated by Terraform. It is in the secret and in the state, and is never recorded here |
+| JWT authorizer `mavenscout-engine-cognito` on `POST /jobs`, `GET /jobs/{id}` and `POST /extract`, and `authorization` in the allowed CORS headers | on `mavenscout-engine-api` | us-east-1 | 2026-12-03, Terraform apply by the pipeline (issue 103, pending apply) | A call without a valid ID token is answered 401. The three routes and the CORS change in place |
+| Private bucket for the built app, public access blocked, encrypted, `force_destroy` | `mavenscout-engine-frontend-<account id>` | us-east-1 | 2026-12-03, Terraform apply by the pipeline (issue 103, pending apply) | Files uploaded by the frontend workflow |
+| CloudFront distribution with its origin access control and response headers policy, default `cloudfront.net` address, price class 100 | comment `mavenscout-engine test app`, `mavenscout-engine-frontend` | global | 2026-12-03, Terraform apply by the pipeline (issue 103, pending apply) | The address is added to `app_origins`, which feeds the CORS of the API and of the engine bucket |
+| Workflow that builds the app and publishes it to the bucket and invalidates the distribution on every merge to `loop8-develop` that touches the app | `.github/workflows/frontend.yml` | repository | 2026-12-03, pull request of issue 103 (pending merge) | Reads the Terraform outputs and the secret `mavenscout/supabase`, with every value masked |
+| The apply role may manage CloudFront and Cognito, including the test user, write and read the test user secret, read the Supabase secret, upload to the frontend bucket and invalidate the distribution | stack `mavenscout-bootstrap` | us-east-1 | 2026-12-03, reviewed change sets (issue 103). The first one, for the pool, the distribution and the bucket, ran on 2026-12-03 and the second is pending | Run before the pull request is merged |
 
 ## Change log
 
@@ -680,3 +710,4 @@ Then re-run the tagging check: it must return no rows. Quota increases and the M
 | 2026-12-02 | Project lead: the engine can call Claude Haiku 5.5 and Sonnet 5.5 through the Anthropic API by model id, and B3d describes how to switch the models. The settings stay on Nova. No resource changes |
 | 2026-12-03 | Project lead: pull request 98 applied (0 added, 2 changed, 0 destroyed): the code of the worker and of the extract Lambda, with the model router. Read only checks passed: both functions Active and updated, and the model settings still on Nova |
 | 2026-12-03 | Project lead: pull request 100 applied (0 added, 6 changed, 0 destroyed). The active models are Nova Lite for Fit and Amazon Ergo for the summaries and the extraction, in place of Nova Pro. Read only checks passed: the settings and a policy simulation of the three roles, see the inventory row of Ergo |
+| 2026-12-03 | Project lead: the hosted test app, its Cognito login and the JWT authorizer on the API routes are recorded in the inventory and in B5 as pending apply (issue 103). The app is published by a workflow and the test user is created by Terraform, with no script |

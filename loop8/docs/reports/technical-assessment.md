@@ -177,7 +177,9 @@ The signed SOW diagram shows API Gateway, Lambda, Amazon Bedrock with Titan embe
 | API Gateway, Lambda, Bedrock and Titan, OpenSearch | Same | Aligned |
 | DynamoDB for profiles | Profiles stay in Supabase. DynamoDB holds job state only | The profiles already live there and the app reads them. Copying them adds a sync and no benefit |
 | ElastiCache for ranked results | S3 and DynamoDB | Results are temporary and read once or twice. A cache cluster has a fixed monthly cost and S3 does not |
-| CloudFront, Cognito, Amplify CI/CD | Not included | The frontend already exists, sign-in is mocked in this build, and SOW section 9 says no CI/CD is delivered |
+| CloudFront | Included for the test environment | The signed SOW diagram lists it and SOW section 9 promises a POC testing environment. A private bucket behind CloudFront publishes the built app for testing |
+| Cognito | Included for the test environment, as a login in front of the engine API | Added on 2026-12-03 by the project lead, with the customer's approval. The sign-in of the app is mocked, so an open API would let anyone start model calls that the customer pays for. The sign-in inside the app stays mocked |
+| Amplify CI/CD | Not included | The frontend already exists and SOW section 9 says no CI/CD is delivered |
 
 ## 7. Next steps
 

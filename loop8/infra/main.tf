@@ -27,11 +27,34 @@ module "bedrock_invoke" {
   trusted_role_names = var.engineer_role_names
 }
 
+# The hosted app and its login. The origins that may call the API and read results are the ones in
+# var.app_origins (the local app) and the CloudFront address of the hosted app.
+module "frontend" {
+  source = "./modules/frontend"
+
+  name_prefix = "mavenscout-engine"
+}
+
+locals {
+  app_origins = concat(var.app_origins, ["https://${module.frontend.domain_name}"])
+}
+
+module "auth" {
+  source = "./modules/auth"
+
+  name_prefix          = "mavenscout-engine"
+  domain_prefix        = var.auth_domain_prefix
+  callback_urls        = ["http://localhost:5173/", "https://${module.frontend.domain_name}/"]
+  logout_urls          = ["http://localhost:5173/", "https://${module.frontend.domain_name}/"]
+  enable_password_flow = var.enable_cli_login
+  test_username        = var.test_username
+}
+
 module "engine_data" {
   source = "./modules/engine-data"
 
   name_prefix      = "mavenscout-engine"
-  app_origins      = var.app_origins
+  app_origins      = local.app_origins
   alerts_topic_arn = module.cost_guard.alerts_topic_arn
 }
 
@@ -49,13 +72,17 @@ module "engine_api" {
   queue_url   = module.engine_data.queue_url
   queue_arn   = module.engine_data.queue_arn
 
-  app_origins      = var.app_origins
+  app_origins      = local.app_origins
   api_rate_limit   = var.api_rate_limit
   api_burst_limit  = var.api_burst_limit
   max_jobs_at_once = var.max_jobs_at_once
   worker_memory_mb = var.worker_memory_mb
 
   alerts_topic_arn = module.cost_guard.alerts_topic_arn
+
+  # The routes accept only a Cognito ID token of this pool and client. require_login = false opens them again.
+  jwt_issuer   = var.require_login ? module.auth.issuer : ""
+  jwt_audience = var.require_login ? [module.auth.client_id] : []
 
   # The worker role may call these models and read this secret and nothing else
   worker_model_ids         = var.worker_model_ids

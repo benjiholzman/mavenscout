@@ -40,6 +40,12 @@ mock_provider "aws" {
       execution_arn = "arn:aws:execute-api:us-east-1:000000000000:mockapi"
     }
   }
+
+  mock_resource "aws_apigatewayv2_authorizer" {
+    defaults = {
+      id = "authorizer-1"
+    }
+  }
 }
 
 variables {
@@ -503,5 +509,52 @@ run "worker_and_extract_may_call_ergo_through_the_us_profile_only" {
   assert {
     condition     = alltrue([for s in concat(data.aws_iam_policy_document.worker.statement, data.aws_iam_policy_document.extract.statement) : alltrue([for r in s.resources : !strcontains(r, "global.") && r != "*"]) if contains(["InvokeEngineModels", "InvokeExtractModel"], s.sid)])
     error_message = "No wildcard resource and no global profile: only the US profile of Ergo is allowed"
+  }
+}
+
+run "routes_stay_open_without_an_issuer" {
+  command = plan
+
+  assert {
+    condition     = length(aws_apigatewayv2_authorizer.jwt) == 0
+    error_message = "No authorizer is created without an issuer"
+  }
+
+  assert {
+    condition     = aws_apigatewayv2_route.start_job.authorization_type == "NONE" && aws_apigatewayv2_route.get_job.authorization_type == "NONE" && aws_apigatewayv2_route.extract.authorization_type == "NONE"
+    error_message = "Without an issuer the routes behave as before"
+  }
+}
+
+run "routes_need_a_cognito_token_when_an_issuer_is_set" {
+  command = plan
+
+  variables {
+    jwt_issuer   = "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_mock"
+    jwt_audience = ["mockclientid"]
+  }
+
+  assert {
+    condition     = length(aws_apigatewayv2_authorizer.jwt) == 1 && aws_apigatewayv2_authorizer.jwt[0].authorizer_type == "JWT"
+    error_message = "One JWT authorizer is created"
+  }
+
+  assert {
+    condition     = aws_apigatewayv2_authorizer.jwt[0].identity_sources == toset(["$request.header.Authorization"]) && aws_apigatewayv2_authorizer.jwt[0].jwt_configuration[0].issuer == "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_mock" && aws_apigatewayv2_authorizer.jwt[0].jwt_configuration[0].audience == toset(["mockclientid"])
+    error_message = "The authorizer reads the Authorization header and checks the issuer and the client id"
+  }
+
+  assert {
+    condition     = alltrue([for r in [aws_apigatewayv2_route.start_job, aws_apigatewayv2_route.get_job, aws_apigatewayv2_route.extract] : r.authorization_type == "JWT" && r.authorizer_id == "authorizer-1"])
+    error_message = "All three routes must use the authorizer, so no route can start a model call without a login"
+  }
+}
+
+run "cors_allows_the_authorization_header" {
+  command = plan
+
+  assert {
+    condition     = contains(aws_apigatewayv2_api.engine.cors_configuration[0].allow_headers, "authorization") && contains(aws_apigatewayv2_api.engine.cors_configuration[0].allow_headers, "content-type") && contains(aws_apigatewayv2_api.engine.cors_configuration[0].allow_headers, "idempotency-key")
+    error_message = "The browser must be allowed to send the token and the headers it already sent"
   }
 }

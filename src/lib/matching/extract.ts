@@ -1,3 +1,4 @@
+import { getEngineFetch } from '../engineAuth'
 import { buildExpertiseIndex, type ExpertiseItem } from '../expertise'
 import { EXTRACTION_STRONG_MIN_OCCURRENCES, MAX_TAG_ROWS } from './config'
 import { createRemoteExtract } from './remote'
@@ -120,5 +121,7 @@ export const placeholderExtract: ExtractRequirementsFn = async (jdText, ctx) => 
  */
 export const extractRequirements: ExtractRequirementsFn = (jdText, ctx) => {
   const baseUrl = import.meta.env?.VITE_ENGINE_URL
-  return baseUrl ? createRemoteExtract({ baseUrl, fallback: placeholderExtract })(jdText, ctx) : placeholderExtract(jdText, ctx)
+  return baseUrl
+    ? createRemoteExtract({ baseUrl, fetch: getEngineFetch(import.meta.env), fallback: placeholderExtract })(jdText, ctx)
+    : placeholderExtract(jdText, ctx)
 }

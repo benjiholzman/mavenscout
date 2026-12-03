@@ -1,13 +1,16 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { EngineLoginGate } from './components/EngineLoginGate'
 import { SessionProvider } from './lib/session'
 import './styles/index.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <SessionProvider>
-      <App />
-    </SessionProvider>
+    <EngineLoginGate>
+      <SessionProvider>
+        <App />
+      </SessionProvider>
+    </EngineLoginGate>
   </StrictMode>,
 )
