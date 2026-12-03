@@ -12,7 +12,8 @@ import {
   readAuthConfig,
   type AuthConfig,
 } from '../../../src/lib/engineAuth'
-import { createRemoteExtract } from '../../../src/lib/matching/remote'
+import { createRemoteExtract, createRemoteRankPool } from '../../../src/lib/matching/remote'
+import type { Profile } from '../../../src/types/db'
 
 const cfg: AuthConfig = { domain: 'login.example.com', clientId: 'client-1', redirectUri: 'https://app.example.com/' }
 const NOW = 1_800_000_000_000
@@ -52,6 +53,7 @@ function setup(handler: (call: Call, n: number) => Response = () => new Response
     redirect: (u) => void redirects.push(u),
     replaceUrl: (p) => void replaced.push(p),
     currentPath: () => path,
+    apiOrigin: 'https://api.example.com',
     now: () => now,
   })
   return { auth, data, calls, redirects, replaced, setNow: (n: number) => (now = n) }
@@ -279,7 +281,7 @@ test('the static token fetch for scripts adds the token and never redirects', as
     seen.push(h)
     return new Response('{}', { status: 401 })
   }) as typeof fetch
-  const res = await createStaticTokenFetch('tok', base)('https://api.example.com/extract', { headers: { 'content-type': 'application/json' } })
+  const res = await createStaticTokenFetch('tok', base, 'https://api.example.com/')('https://api.example.com/extract', { headers: { 'content-type': 'application/json' } })
   assert.equal(res.status, 401)
   assert.equal(seen[0].authorization, 'Bearer tok')
   assert.equal(seen[0]['content-type'], 'application/json')
@@ -291,7 +293,77 @@ test('the extraction client sends the token it is given on its POST /extract cal
     seen.push({ url: String(u), auth: new Headers(init?.headers).get('authorization') })
     return new Response(JSON.stringify({ extracted: { tags: [] }, degraded: false, model: 'm' }), { status: 200 })
   }) as typeof fetch
-  const extract = createRemoteExtract({ baseUrl: 'https://api.example.com', fetch: createStaticTokenFetch('tok', base) })
+  const extract = createRemoteExtract({ baseUrl: 'https://api.example.com', fetch: createStaticTokenFetch('tok', base, 'https://api.example.com') })
   await extract('a job description', {} as never)
   assert.deepEqual(seen, [{ url: 'https://api.example.com/extract', auth: 'Bearer tok' }])
+})
+
+test('another host is fetched as it is: no token, no refresh, and a 401 from it does not touch the session', async () => {
+  const t = setup(() => json({ message: 'Unauthorized' }, 401))
+  t.data.set('ms_engine_tokens', JSON.stringify({ idToken: 'tok', refreshToken: 'r1', expiresAt: NOW + 3_600_000 }))
+  const res = await t.auth.fetch('https://bucket.s3.amazonaws.com/results/j1.json?X-Amz-Signature=abc')
+  assert.equal(res.status, 401)
+  assert.equal(t.calls.length, 1)
+  assert.equal(t.calls[0].headers.authorization, undefined)
+  assert.equal(t.redirects.length, 0)
+  assert.equal(t.data.has('ms_engine_tokens'), true)
+})
+
+test('a request to another host with no session does not start the login or call the token endpoint', async () => {
+  const t = setup()
+  const res = await t.auth.fetch(new URL('https://bucket.s3.amazonaws.com/results/j1.json'))
+  assert.equal(res.status, 200)
+  assert.equal(t.redirects.length, 0)
+  assert.deepEqual(t.calls.map((c) => c.url), ['https://bucket.s3.amazonaws.com/results/j1.json'])
+})
+
+test('a host that only looks like the engine API does not get the token', async () => {
+  const t = setup()
+  t.data.set('ms_engine_tokens', JSON.stringify({ idToken: 'tok', expiresAt: NOW + 3_600_000 }))
+  for (const url of ['https://api.example.com.evil.test/jobs', 'http://api.example.com/jobs', 'https://api.example.com:8443/jobs', 'not a url']) {
+    await t.auth.fetch(url)
+  }
+  assert.equal(t.calls.length, 4)
+  assert.equal(t.calls.every((c) => c.headers.authorization === undefined), true)
+})
+
+test('the token fetch for scripts sends the token only to the engine API', async () => {
+  const seen: Array<{ url: string; auth: string | null }> = []
+  const base = (async (u: RequestInfo | URL, init?: RequestInit) => {
+    seen.push({ url: String(u), auth: new Headers(init?.headers).get('authorization') })
+    return new Response('{}')
+  }) as typeof fetch
+  const f = createStaticTokenFetch('tok', base, 'https://api.example.com')
+  await f('https://api.example.com/jobs')
+  await f('https://bucket.s3.amazonaws.com/r?X-Amz-Signature=a')
+  await createStaticTokenFetch('tok', base, 'not a url')('https://api.example.com/jobs')
+  assert.deepEqual(seen.map((c) => c.auth), ['Bearer tok', null, null])
+})
+
+test('a whole ranking sends the token to the engine API and not to the download of the result from S3', async () => {
+  const resultUrl = 'https://bucket.s3.amazonaws.com/results/j1.json?X-Amz-Signature=abc'
+  const t = setup((call) => {
+    if (call.method === 'POST') return json({ jobId: 'j1', state: 'QUEUED' }, 202)
+    if (call.url === 'https://api.example.com/jobs/j1') return json({ jobId: 'j1', state: 'DONE', resultUrl })
+    // S3 refuses a presigned address that also carries an Authorization header.
+    if (call.headers.authorization) return json({ Code: 'InvalidArgument' }, 400)
+    return json({ results: [{ profile_id: 'p1', rank: 1 }] })
+  })
+  t.data.set('ms_engine_tokens', JSON.stringify({ idToken: validJwt(), refreshToken: 'r1', expiresAt: NOW + 3_600_000 }))
+  const rank = createRemoteRankPool({
+    baseUrl: 'https://api.example.com',
+    fetch: t.auth.fetch,
+    storage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined },
+    sleep: async () => undefined,
+    now: () => 0,
+    newId: () => 'req-1',
+  })
+  const out = await rank('jd1', [], [{ id: 'p1' }] as unknown as Profile[])
+  assert.deepEqual(out, [{ profile_id: 'p1', rank: 1 }])
+  const toApi = t.calls.filter((c) => c.url.startsWith('https://api.example.com'))
+  const toS3 = t.calls.filter((c) => c.url.startsWith('https://bucket.s3.amazonaws.com'))
+  assert.ok(toApi.length >= 2)
+  assert.equal(toApi.every((c) => typeof c.headers.authorization === 'string' && c.headers.authorization.startsWith('Bearer ')), true)
+  assert.equal(toS3.length, 1)
+  assert.equal(toS3[0].headers.authorization, undefined)
 })
