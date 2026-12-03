@@ -25,10 +25,12 @@
 
 ## How a change reaches AWS
 
-1. Open a pull request against `loop8-develop`. The workflow `.github/workflows/terraform.yml` checks format, validates, runs the module tests and Checkov, prints the OIDC subject, and posts the Terraform plan on the pull request using the plan role.
+1. Open a pull request against `loop8-develop`. The workflow `.github/workflows/terraform.yml` checks format, validates, runs the module tests and Checkov, prints the OIDC subject, runs the type check and the tests of the engine, and posts the Terraform plan on the pull request using the plan role. A failing engine test stops the plan and so the apply.
 2. Read the plan. It is the review point.
 3. After the merge, the same workflow applies the change using the apply role. Only pushes to `loop8-develop` can assume that role.
 4. The role ARNs come from the repository variables `AWS_PLAN_ROLE_ARN` and `AWS_APPLY_ROLE_ARN`. If a variable is empty its step is skipped.
+5. The workflow runs when `loop8/infra/**`, `loop8/engine/**`, `src/lib/**` or the `package.json` and `package-lock.json` of the root change. The last two are there because the engine bundle includes files of the app and packages of the root, so a change in them changes the Lambda code.
+6. The app is published by its own workflow, `.github/workflows/frontend.yml`, with its own concurrency group. GitHub keeps one pending run per group, so a group shared with this workflow would let a pending app publish push a pending apply out of the queue.
 
 ## Cost guard
 
