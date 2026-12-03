@@ -18,9 +18,9 @@
 5. `modules/engine-data/`: the jobs bucket, the job state table, the jobs queue with its dead letter queue and the alarm, with an offline test.
 6. `modules/engine-api/`: the api, worker and extract Lambdas, their roles, the queue mapping and the HTTP API with throttling, with an offline test. The plan and apply jobs build `loop8/engine` first, because Terraform packages its output.
 7. `modules/engine-secrets/`: empty Secrets Manager secrets, with an offline test. The value is added by hand with `scripts/put-secret.sh`, see the runbook B2.
-8. `modules/auth/`: the Cognito user pool, app client and hosted login domain of the test environment, with an offline test. The HTTP API of `engine-api` accepts only an ID token of this pool when the root sets `require_login`.
-9. `modules/frontend/`: the private bucket and the CloudFront distribution that host the built app, with an offline test. The files are uploaded by `scripts/deploy-frontend.sh`.
-10. `scripts/`: `checkov_github_oidc.py`, the Checkov adapter that understands the immutable GitHub subject, `put-secret.sh`, which uploads a secret value without showing it, `create-test-user.sh`, which creates the test user with a hidden password, `deploy-frontend.sh`, which builds `origin/loop8-develop` and publishes it, and `get-engine-token.sh`, which prints a token for scripts that call the API.
+8. `modules/auth/`: the Cognito user pool, app client, hosted login domain and the one shared test user of the test environment, with its generated password in a secret, with an offline test. The HTTP API of `engine-api` accepts only an ID token of this pool when the root sets `require_login`.
+9. `modules/frontend/`: the private bucket and the CloudFront distribution that host the built app, with an offline test. The files are uploaded by the workflow `.github/workflows/frontend.yml`.
+10. `scripts/`: `checkov_github_oidc.py`, the Checkov adapter that understands the immutable GitHub subject, `put-secret.sh`, which uploads a secret value without showing it, and `get-engine-token.sh`, a helper that prints a one hour token for scripts that call the API, such as the baseline. It deploys nothing: the app is published by the workflow `.github/workflows/frontend.yml`.
 11. `.checkov.yaml`, `.tflint.hcl`: linter settings. The pre-commit file is `loop8/.pre-commit-config.yaml`.
 
 ## How a change reaches AWS
