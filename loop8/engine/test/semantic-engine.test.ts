@@ -889,6 +889,49 @@ test('stage 2: each failed Fit call logs its error name and the job id, never th
   for (const l of lines) assert.doesNotMatch(l, /MODEL-ERROR-TEXT|EV-/)
 })
 
+test('stage 2: a failed summary or components call logs its error name and the job id, never the message', async () => {
+  const lines: string[] = []
+  const orig = console.log
+  console.log = (s: string) => { lines.push(String(s)) }
+  try {
+    const m = fakeModel({ failSummary: true, components: Object.fromEntries(ids5.map((id) => [id, 'fail' as const])) })
+    await runEngine(job5, stage2(m), io5({ summaryCount: 2 }))
+  } finally {
+    console.log = orig
+  }
+  const events = lines.map((l) => JSON.parse(l))
+  const summary = events.filter((l) => l.event === 'summary_call_failed')
+  const components = events.filter((l) => l.event === 'components_call_failed')
+  assert.equal(summary.length, 2)
+  assert.ok(components.length >= 1)
+  assert.ok([...summary, ...components].every((l) => l.jobId === 'j5' && l.errorName === 'Error'))
+  for (const l of lines) assert.doesNotMatch(l, /MODEL-ERROR-TEXT|EV-/)
+})
+
+test('stage 2: an error that names a refused model is logged by its class name', async () => {
+  const lines: string[] = []
+  const orig = console.log
+  console.log = (s: string) => { lines.push(String(s)) }
+  try {
+    const base = fakeModel()
+    const refused: FakeModel = {
+      ...base,
+      model: async (req) => {
+        if (isSummaryCall(req)) throw named('AccessDeniedException', 'User is not authorized to perform bedrock:InvokeModel on SECRET-ARN')
+        return base.model(req)
+      },
+    }
+    const out = await runEngine(job5, stage2(refused), io5({ summaryCount: 2 }))
+    assert.equal(out.state, 'DONE')
+    assert.equal(out.record.find((p) => p.phase === 'summary')?.fallbacks, 2)
+  } finally {
+    console.log = orig
+  }
+  const failed = lines.map((l) => JSON.parse(l)).filter((l) => l.event === 'summary_call_failed')
+  assert.deepEqual(failed.map((l) => l.errorName), ['AccessDeniedException', 'AccessDeniedException'])
+  for (const l of lines) assert.doesNotMatch(l, /SECRET-ARN/)
+})
+
 test('stage 2: tokens of truncated Fit and summary replies are counted in the phase records', async () => {
   const base = fakeModel()
   const model: TextModel = async (req) => {

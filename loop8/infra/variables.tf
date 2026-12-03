@@ -62,9 +62,9 @@ variable "invoke_profile_model_ids" {
 }
 
 variable "invoke_profile_regions" {
-  description = "Regions the US inference profile routes to, read from the account on 2026-11-18"
+  description = "Regions the US inference profiles route to. A call through a profile needs permission on the foundation model in every one of them, so this list must hold every region of every profile in the model lists. us-west-1 was added on 2026-12-03, because the profile of Amazon Ergo routes to it and the call was refused without it. The workflow checks the list against the real profiles on every pull request"
   type        = list(string)
-  default     = ["us-east-1", "us-east-2", "us-west-2"]
+  default     = ["us-east-1", "us-east-2", "us-west-1", "us-west-2"]
 }
 
 variable "app_origins" {

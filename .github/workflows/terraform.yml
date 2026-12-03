@@ -163,6 +163,38 @@ jobs:
         run: terraform init -input=false
         working-directory: loop8/infra
 
+      # A call through a US inference profile needs permission on the foundation model in every region the
+      # profile routes to. A list that misses one is refused when the call is made, and the engine then falls
+      # back to its template or keyword result without failing, so nothing else shows it. This step compares
+      # invoke_profile_regions with the real profiles of the models of the two Lambdas, and a missing region
+      # stops the pull request. It needs only the read access of the plan role.
+      - name: Check the inference profile regions
+        working-directory: loop8/infra
+        run: |
+          REGIONS=$(echo 'join(" ", var.invoke_profile_regions)' | terraform console | tr -d '"')
+          IDS=$(echo 'join(" ", distinct(concat(var.worker_profile_model_ids, var.extract_profile_model_ids)))' | terraform console | tr -d '"')
+          echo "Regions listed: ${REGIONS}"
+          fail=0
+          for id in ${IDS}; do
+            if ! ARNS=$(aws bedrock get-inference-profile --region "${AWS_REGION}" --inference-profile-identifier "us.${id}" --query 'models[].modelArn' --output text 2>/dev/null); then
+              echo "::error::The profile us.${id} cannot be read, so its regions were not checked."
+              fail=1
+              continue
+            fi
+            for arn in ${ARNS}; do
+              region=$(echo "${arn}" | cut -d: -f4)
+              case " ${REGIONS} " in
+                *" ${region} "*) ;;
+                *)
+                  echo "::error::The profile us.${id} routes to ${region}, which invoke_profile_regions does not list. A call through the profile is refused without permission on the model in every region of the profile."
+                  fail=1
+                  ;;
+              esac
+            done
+            echo "Checked us.${id}"
+          done
+          exit ${fail}
+
       - name: Terraform plan
         run: terraform plan -input=false -no-color -out=tfplan
         working-directory: loop8/infra

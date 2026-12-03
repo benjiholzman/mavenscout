@@ -359,6 +359,9 @@ export async function runStage2(items: Stage2Item[], ctx: EngineContext, o: Stag
       else texts.set(r.profile_id, out.text)
     } catch (err) {
       if (err instanceof DeadlineError) sumSkipped++
+      // The error can carry request or output details, so only its name is logged. Without this line a model
+      // that is refused (no access to it, a wrong id) shows only as summary fallbacks with no tokens.
+      else log('summary_call_failed', { jobId: o.jobId, errorName: errorName(err) })
       const spent = tokensOf(err)
       sumUsage.tokensIn += spent.inputTokens
       sumUsage.tokensOut += spent.outputTokens
@@ -387,6 +390,7 @@ export async function runStage2(items: Stage2Item[], ctx: EngineContext, o: Stag
       if (err instanceof DeadlineError) {
         compSkipped++
       } else {
+        log('components_call_failed', { jobId: o.jobId, errorName: errorName(err) })
         const spent = tokensOf(err)
         compUsage.tokensIn += spent.inputTokens
         compUsage.tokensOut += spent.outputTokens
