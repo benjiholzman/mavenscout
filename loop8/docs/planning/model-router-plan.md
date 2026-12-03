@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Built on 2026-12-02, merged as pull request 98 (`3ce50ce`) and applied on 2026-12-03 (section 8). The live check with the Anthropic API is pending |
+| Status | Built on 2026-12-02, merged as pull request 98 (`3ce50ce`) and applied on 2026-12-03 (section 8). The Claude set was switched in on 2026-12-03 (section 9) |
 | Phase | P3 (model roles and access) |
 | Task | Let each model role of the engine use a Nova model or a Claude model by changing a setting, so the models can be swapped when the project lead asks, with no change to the calls that use them |
 | Owner | Guillermo Sandoval |
@@ -95,3 +95,20 @@ Built on 2026-12-02 on branch `feature/model-router`, as planned in section 3.
 6. Merged on 2026-12-03 as pull request 98 (merge commit `3ce50ce`). The plan showed 0 to add, 2 to change and 0 to destroy, the code of the worker and of the extract Lambda, and the apply finished with the same counts. Read only checks: both functions Active and updated, the api function unchanged, the model settings on Nova, and `ANTHROPIC_SECRET_ID` on the worker and the extract function.
 
 Still open: the live check through the router with the Claude models (criterion 6) and the decision of section 4.6, the spending limit and the fallback, which has to be taken before the switch to the Claude set. The decision of section 4.5 was overtaken on 2026-12-03: Amazon Ergo replaced Nova Pro (`ergo-model-plan.md`).
+
+## 9. Switch to the Claude set (2026-12-03)
+
+The project lead decided on 2026-12-03 to switch to the Claude set, after Amazon Ergo did not give usable output on the real prompts (`ergo-model-plan.md`, section 8, items 7 to 10). Issue 112.
+
+What changes: the defaults of `engine_fit_model`, `engine_text_model` and `extract_model` in `loop8/infra/variables.tf` become `claude-haiku-5-5`, `claude-sonnet-5-5` and `claude-sonnet-5-5`. No IAM change is needed, the worker and the extract Lambda already read the key and have `ANTHROPIC_SECRET_ID` (pull requests 96 and 98). The Amazon permissions stay, so going back is the same three variables with the Amazon ids.
+
+How the checklist of section 7 was resolved:
+
+1. The daily limits of `limits.ts` stay at 100 jobs and 300 extractions, as the project lead asked before. With the Claude set the balance of the customer's Anthropic account is the only spending limit. At the published prices, an estimate, a ranking with its extraction costs about $0.04, and the caps could in theory spend more than the balance in one day. Only people with the test login can start a job.
+2. No fallback from Claude to Nova is built. A failed summary falls back to the template, a failed extraction to the keyword result, and a job whose every Fit call fails stops with an error.
+3. The baseline is replaced by a live comparison. The same 29 candidates were ranked twice on Nova Lite on 2026-12-03, and the same ranking is run on Haiku, to compare the Fit scores and the order.
+4. The runbook rows are updated the same day.
+
+SOW alignment: the calls send the text of job descriptions and fragments of profiles outside AWS, which departs from the AWS only design. It was recorded when the key was stored (`anthropic-secret-plan.md`), it comes from the customer's own key, and the written confirmation is handled by the project manager.
+
+Acceptance criteria: the Lambda settings show the three Claude ids. A new ranking has Fit, components and summary calls with tokens and no fallbacks, and finishes as DONE. An extraction is not `degraded`, has tokens and answers inside the 10 seconds the app waits. The Fit scores are compared with the Nova Lite ranking and the cost is written here, marked as an estimate. The result is written in the build record below after the apply.
