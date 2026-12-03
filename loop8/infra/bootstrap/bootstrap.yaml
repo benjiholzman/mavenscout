@@ -425,8 +425,8 @@ Resources:
 
               # Hosting of the test app. The apply role manages the distribution, its origin access
               # control, its response headers policy and the managed cache policy it reads. Creating
-              # these cannot be limited by name, so the resource is *. The deploy script and the
-              # cache invalidation run with the project lead's own role, not with this one.
+              # these cannot be limited by name, so the resource is *. The frontend workflow also
+              # invalidates the distribution after it uploads the built app.
               - Sid: FrontendCloudFront
                 Effect: Allow
                 Action:
@@ -450,10 +450,47 @@ Resources:
                   - cloudfront:ListCachePolicies
                   - cloudfront:GetCachePolicy
                 Resource: "*"
+              - Sid: FrontendCloudFrontInvalidate
+                Effect: Allow
+                Action:
+                  - cloudfront:CreateInvalidation
+                  - cloudfront:GetInvalidation
+                Resource:
+                  - !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/*"
+
+              # The built app, uploaded by the frontend workflow. The bucket itself is managed by the
+              # EngineBuckets statement above, which also lets the workflow list it for the sync.
+              - Sid: FrontendBucketObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource:
+                  - !Sub "arn:aws:s3:::${ProjectPrefix}-engine-frontend-*/*"
+
+              # The generated password of the shared test user is a secret version that Terraform writes
+              # and reads. The frontend workflow reads the Supabase values, which are public by design
+              # because the build inlines them, to compile the app. Both are limited to one secret.
+              - Sid: FrontendSecretValues
+                Effect: Allow
+                Action:
+                  - secretsmanager:PutSecretValue
+                  - secretsmanager:GetSecretValue
+                  - secretsmanager:ListSecretVersionIds
+                  - secretsmanager:UpdateSecretVersionStage
+                Resource:
+                  - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:${ProjectPrefix}/test-user-*"
+              - Sid: FrontendSupabaseRead
+                Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource:
+                  - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:${ProjectPrefix}/supabase-*"
 
               # Login of the test app. A user pool is created without a name or ARN to scope to, so
-              # the create actions use *. The rest is limited to user pools of this account. The one
-              # test user is created by a script with the project lead's role, never by this role.
+              # the create actions use *. The rest is limited to user pools of this account, including
+              # the one shared test user that Terraform creates in the pool.
               - Sid: FrontendCognitoCreate
                 Effect: Allow
                 Action:
@@ -478,6 +515,11 @@ Resources:
                   - cognito-idp:TagResource
                   - cognito-idp:UntagResource
                   - cognito-idp:ListTagsForResource
+                  - cognito-idp:AdminCreateUser
+                  - cognito-idp:AdminGetUser
+                  - cognito-idp:AdminSetUserPassword
+                  - cognito-idp:AdminUpdateUserAttributes
+                  - cognito-idp:AdminDeleteUser
                 Resource:
                   - !Sub "arn:aws:cognito-idp:*:${AWS::AccountId}:userpool/*"
 
