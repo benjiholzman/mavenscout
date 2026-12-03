@@ -1,7 +1,7 @@
 # Hosting of the built app: a private bucket that only CloudFront can read, and a CloudFront
 # distribution on its default address. The app is a single page app with a browser router, so a
-# missing path returns index.html. The files are put in the bucket by
-# loop8/infra/scripts/deploy-frontend.sh, not by Terraform. Access to the engine is controlled by the
+# missing path returns index.html. The files are put in the bucket by the workflow
+# .github/workflows/frontend.yml, not by Terraform. Access to the engine is controlled by the
 # Cognito login on the API, not here.
 
 data "aws_caller_identity" "current" {}

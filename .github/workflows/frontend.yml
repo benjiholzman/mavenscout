@@ -1,0 +1,169 @@
+name: Frontend
+
+# Builds the app and publishes it to the test environment (loop8/docs/planning/frontend-hosting-plan.md).
+# A pull request that touches the app gets the type check, the build and the engine suite. A push to
+# loop8-develop builds the app and uploads it to the bucket behind CloudFront, so the hosted app always
+# shows what is in loop8-develop. The engine address, the Cognito values, the bucket and the distribution
+# come from the Terraform outputs. The Supabase address and public key come from the Secrets Manager
+# secret mavenscout/supabase. The repository is public and its logs are readable, so every value read here
+# is masked before it is used.
+#
+# The first merge of the hosting runs this workflow and the Terraform apply together. If this workflow
+# reaches the outputs first it stops with a message, and it is run again once the apply has finished.
+# The deploy job shares its concurrency group with the Terraform workflow, so it never runs while an
+# apply is running. The AWS steps run only when the repository variable of the apply role exists.
+
+on:
+  pull_request:
+    branches: [loop8-develop]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - 'tsconfig*.json'
+      - 'tailwind.config.js'
+      - 'postcss.config.js'
+      - '.github/workflows/frontend.yml'
+  push:
+    branches: [loop8-develop]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - 'tsconfig*.json'
+      - 'tailwind.config.js'
+      - 'postcss.config.js'
+      - '.github/workflows/frontend.yml'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  TF_VERSION: "1.14.9"
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('frontend-{0}', github.ref) || format('terraform-{0}', github.ref) }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Type check and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install the app dependencies
+        run: npm ci
+
+      - name: Type check and build
+        run: npm run build
+
+      # The engine suite covers the login code of the app (src/lib/engineAuth.ts).
+      - name: Engine type check and tests
+        working-directory: loop8/engine
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+  deploy:
+    name: Build and publish
+    needs: check
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/loop8-develop' && vars.AWS_APPLY_ROLE_ARN != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Configure AWS credentials (apply role)
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Read the outputs of the environment
+        working-directory: loop8/infra
+        run: |
+          terraform init -input=false
+          read_output() { terraform output -raw "$1" 2>/dev/null || true; }
+          BUCKET=$(read_output frontend_bucket)
+          if [ -z "$BUCKET" ]; then
+            echo "::error::The hosted app is not in the Terraform state yet. Run this workflow again after the Terraform apply has finished."
+            exit 1
+          fi
+          API_URL=$(read_output engine_api_url)
+          DISTRIBUTION=$(read_output frontend_distribution_id)
+          SITE_URL=$(read_output frontend_url)
+          LOGIN_DOMAIN=$(read_output cognito_login_domain)
+          CLIENT_ID=$(read_output cognito_client_id)
+          for value in "$BUCKET" "$API_URL" "$DISTRIBUTION" "$SITE_URL" "$LOGIN_DOMAIN" "$CLIENT_ID"; do
+            echo "::add-mask::$value"
+          done
+          {
+            echo "BUCKET=$BUCKET"
+            echo "DISTRIBUTION=$DISTRIBUTION"
+            echo "VITE_ENGINE_URL=$API_URL"
+            echo "VITE_COGNITO_DOMAIN=$LOGIN_DOMAIN"
+            echo "VITE_COGNITO_CLIENT_ID=$CLIENT_ID"
+            echo "VITE_DEFAULT_ROLE=hiring_manager"
+          } >> "$GITHUB_ENV"
+
+      - name: Read the Supabase values
+        run: |
+          SECRET=$(aws secretsmanager get-secret-value --secret-id mavenscout/supabase --query SecretString --output text)
+          SUPABASE_URL=$(printf '%s' "$SECRET" | jq -r .SUPABASE_URL)
+          SUPABASE_KEY=$(printf '%s' "$SECRET" | jq -r .SUPABASE_ANON_KEY)
+          if [ -z "$SUPABASE_URL" ] || [ "$SUPABASE_URL" = "null" ] || [ -z "$SUPABASE_KEY" ] || [ "$SUPABASE_KEY" = "null" ]; then
+            echo "::error::The secret mavenscout/supabase lacks SUPABASE_URL or SUPABASE_ANON_KEY."
+            exit 1
+          fi
+          echo "::add-mask::$SUPABASE_URL"
+          echo "::add-mask::$SUPABASE_KEY"
+          {
+            echo "VITE_SUPABASE_URL=$SUPABASE_URL"
+            echo "VITE_SUPABASE_ANON_KEY=$SUPABASE_KEY"
+          } >> "$GITHUB_ENV"
+
+      - name: Install the app dependencies
+        run: npm ci
+
+      - name: Build the app
+        run: |
+          echo "Building $(git log -1 --format='%h %s')"
+          npm run build
+
+      # Files under assets/ have hashed names, so they are cached for a year. index.html and the other
+      # files of the root are not cached.
+      - name: Upload the app
+        run: |
+          aws s3 sync dist/assets "s3://${BUCKET}/assets" --delete --cache-control "public,max-age=31536000,immutable"
+          aws s3 sync dist "s3://${BUCKET}" --delete --exclude "assets/*" --cache-control "no-cache"
+
+      - name: Invalidate CloudFront
+        run: aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths "/*" --query Invalidation.Status --output text

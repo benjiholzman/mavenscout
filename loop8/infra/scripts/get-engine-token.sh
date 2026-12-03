@@ -4,7 +4,7 @@
 #
 # Usage: export ENGINE_ID_TOKEN=$(loop8/infra/scripts/get-engine-token.sh <user name>)
 #
-# The password is asked for with the typing hidden and is sent to Cognito from a temporary file
+# The user name and the password are in the secret mavenscout/test-user. The password is asked for with the typing hidden and is sent to Cognito from a temporary file
 # readable only by you, never in the command line. Only the token goes to the standard output, all
 # messages go to the standard error. The call to Cognito is public and needs no AWS credentials when
 # COGNITO_CLIENT_ID is set (the id of the app client, which is not a secret). Without it the id is
