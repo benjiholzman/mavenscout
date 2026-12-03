@@ -423,6 +423,64 @@ Resources:
                 Resource:
                   - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:${ProjectPrefix}/*"
 
+              # Hosting of the test app. The apply role manages the distribution, its origin access
+              # control, its response headers policy and the managed cache policy it reads. Creating
+              # these cannot be limited by name, so the resource is *. The deploy script and the
+              # cache invalidation run with the project lead's own role, not with this one.
+              - Sid: FrontendCloudFront
+                Effect: Allow
+                Action:
+                  - cloudfront:CreateDistribution
+                  - cloudfront:CreateDistributionWithTags
+                  - cloudfront:GetDistribution
+                  - cloudfront:GetDistributionConfig
+                  - cloudfront:UpdateDistribution
+                  - cloudfront:DeleteDistribution
+                  - cloudfront:TagResource
+                  - cloudfront:UntagResource
+                  - cloudfront:ListTagsForResource
+                  - cloudfront:CreateOriginAccessControl
+                  - cloudfront:GetOriginAccessControl
+                  - cloudfront:UpdateOriginAccessControl
+                  - cloudfront:DeleteOriginAccessControl
+                  - cloudfront:CreateResponseHeadersPolicy
+                  - cloudfront:GetResponseHeadersPolicy
+                  - cloudfront:UpdateResponseHeadersPolicy
+                  - cloudfront:DeleteResponseHeadersPolicy
+                  - cloudfront:ListCachePolicies
+                  - cloudfront:GetCachePolicy
+                Resource: "*"
+
+              # Login of the test app. A user pool is created without a name or ARN to scope to, so
+              # the create actions use *. The rest is limited to user pools of this account. The one
+              # test user is created by a script with the project lead's role, never by this role.
+              - Sid: FrontendCognitoCreate
+                Effect: Allow
+                Action:
+                  - cognito-idp:CreateUserPool
+                Resource: "*"
+              - Sid: FrontendCognitoManage
+                Effect: Allow
+                Action:
+                  - cognito-idp:DescribeUserPool
+                  - cognito-idp:UpdateUserPool
+                  - cognito-idp:DeleteUserPool
+                  - cognito-idp:GetUserPoolMfaConfig
+                  - cognito-idp:SetUserPoolMfaConfig
+                  - cognito-idp:CreateUserPoolClient
+                  - cognito-idp:DescribeUserPoolClient
+                  - cognito-idp:UpdateUserPoolClient
+                  - cognito-idp:DeleteUserPoolClient
+                  - cognito-idp:CreateUserPoolDomain
+                  - cognito-idp:DescribeUserPoolDomain
+                  - cognito-idp:UpdateUserPoolDomain
+                  - cognito-idp:DeleteUserPoolDomain
+                  - cognito-idp:TagResource
+                  - cognito-idp:UntagResource
+                  - cognito-idp:ListTagsForResource
+                Resource:
+                  - !Sub "arn:aws:cognito-idp:*:${AWS::AccountId}:userpool/*"
+
               # Roles and policies of the engine only. The gha roles of this
               # stack use the prefix ${ProjectPrefix}-gha-, which does not match
               # ${ProjectPrefix}-engine-, and an explicit deny below covers them.
