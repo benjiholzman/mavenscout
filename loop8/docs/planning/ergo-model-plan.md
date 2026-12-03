@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Built and checked offline on 2026-12-03 (section 8), not committed or pushed. The check with the app is pending |
+| Status | Built, merged as pull request 100 (`2fdec03`) and applied on 2026-12-03 (section 8). The check of Ergo in the app is pending |
 | Phase | P3 (model roles and access) |
 | Task | Let the engine call Amazon Ergo 1.0 through Bedrock and make it the model of the summaries and the extraction in place of Nova Pro, so the two sets of the experiment are Nova Lite with Ergo (active) and Claude Haiku 5.5 with Claude Sonnet 5.5 |
 | Owner | Guillermo Sandoval |
@@ -77,5 +77,6 @@ Built on 2026-12-03 on branch `feature/ergo-model`, as planned in section 3.
 3. Tests: the engine suite went from 543 to 549, all passing, with the type check and both builds. The new tests cover the ids, the request of an Ergo id and of a Nova id, a reply with a reasoning block before the text, a reply made only of reasoning, and the router sending an Ergo id to Bedrock. `terraform fmt -check` and `validate` pass, `engine-api` passes 22 of 22 and `bedrock-invoke` 5 of 5 offline. Checkov runs only in the pipeline and was not run here.
 4. Probe of 2026-12-03, outside the repository, on a toy prompt of about 96 input tokens and an answer of about 28 tokens, through Converse with the US profile of the account. With `temperature` 0 the call was rejected with a 400 ("This model doesn't support the temperature field"). Without it, the output tokens were 109 for `reasoning_effort` `low`, 135 by default and 167 for `max`, all with the same correct JSON, and the estimated cost of the three calls together was about $0.0017 at the published price. The reply had a block with only `redactedContent` before the text block.
 5. After the first build the project lead asked to remove Nova Pro and to leave Nova Lite and Ergo as the active models. The settings and the lists of section 3, item 2 were changed for that, and the module test was changed to match.
+6. Merged on 2026-12-03 as pull request 100 (merge commit `2fdec03`). The plan of the pipeline showed 0 to add, 6 to change and 0 to destroy, the six resources of section 5, and the apply finished with the same counts. Read only checks after the apply: the api Lambda has `FIT_MODEL` on Nova Lite and `TEXT_MODEL` on Ergo, the extract Lambda has `EXTRACT_MODEL` on Ergo, and a policy simulation, one resource at a time because the simulator gives one aggregated result when several resources are passed, allowed the Ergo US profile and the model in us-east-1 and us-east-2 for the worker, the extract role and the engineers' role, denied the global profile of Ergo and Nova Pro for all three, and denied Nova Lite to the extract role.
 
-Still open: the plan of the pipeline (expected 0 to add, 6 to change, 0 to destroy), the read only simulation after the apply, and the check with the app (section 7).
+Still open: the check of Ergo in the app on the summaries and the extraction (section 7, step 4), the size of the token headroom, and the Fit noise if Ergo is ever used in Fit.
