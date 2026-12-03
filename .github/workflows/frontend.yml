@@ -10,8 +10,10 @@ name: Frontend
 #
 # The first merge of the hosting runs this workflow and the Terraform apply together. If this workflow
 # reaches the outputs first it stops with a message, and it is run again once the apply has finished.
-# The deploy job shares its concurrency group with the Terraform workflow, so it never runs while an
-# apply is running. The AWS steps run only when the repository variable of the apply role exists.
+# This workflow has its own concurrency group. GitHub keeps one pending run per group, so a group shared
+# with the Terraform workflow would let this one push a pending apply out of the queue. It only reads
+# the Terraform state, which needs no lock. The AWS steps run only when the repository variable of the
+# apply role exists.
 
 on:
   pull_request:
@@ -51,7 +53,7 @@ env:
   TF_VERSION: "1.14.9"
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('frontend-{0}', github.ref) || format('terraform-{0}', github.ref) }}
+  group: frontend-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
