@@ -1,10 +1,11 @@
 {
-  "_about": "Fit probes of loop8/engine/src/eval/fit-probes.ts: the customer tests 3, 4, 5, 6, 7 and 10 of the December 2026 ranking decisions, run at the Fit call level. Handles resolve against the demo seed profiles, then the hard-case fixtures in samples/hard-cases, then the fixtures in this folder (file name is the handle). Every fixture here is fictional and every organization in it is marked (fictional). The ToR texts are the sample ToRs in docs/samples.",
+  "_about": "Fit probes of loop8/engine/src/eval/fit-probes.ts: the customer tests 3, 4, 5, 6, 7 and 10 of the December 2026 ranking decisions, run at the Fit call level. Handles resolve against the demo seed profiles, then the hard-case fixtures in samples/hard-cases, then the fixtures in this folder (file name is the handle). Every fixture here is fictional and every organization in it is marked (fictional). The ToR texts are the sample ToRs in docs/samples. p3.extraction is the ToR's own expected_extraction from docs/samples/expectations.json (a test checks they match); p3.addedExtraction is what the added sentence adds.",
   "p3": {
     "tor": "tor-01",
     "file": "tor-01-ethiopia-nutrition.txt",
     "addition": "French required. The consultant will be based in Nairobi.",
-    "extraction": { "locations": ["Nairobi"], "languages": ["French"] },
+    "extraction": { "locations": ["Ethiopia"], "languages": ["Amharic", "Somali", "English"] },
+    "addedExtraction": { "locations": ["Nairobi"], "languages": ["French"] },
     "handles": ["demo-hanna-tesfaye", "demo-mariam-traore", "hard-daniel-boateng"]
   },
   "p4": {

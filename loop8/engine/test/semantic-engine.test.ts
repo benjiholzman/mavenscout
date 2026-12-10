@@ -1312,8 +1312,15 @@ const w1Frags = [
   wFrag('w1', 'credential', 0, 'W1-CRED', 0.5),
 ]
 const w2Frags = [wFrag('w2', 'portfolio', 0, 'W2-PORT', 0.2), wFrag('w2', 'bio', 0, 'W2-BIO', 0.6)]
-// w3 has two fragments of 30,000 characters, over the Fit evidence budget; the less similar one is dropped.
-const w3Frags = [wFrag('w3', 'portfolio', 0, 'W3-NEAR' + 'x'.repeat(30_000), 0.1), wFrag('w3', 'portfolio', 1, 'W3-FAR' + 'x'.repeat(30_000), 0.9)]
+// w3 has five fragments of 5,000 characters or more, 25,000 once each is cut: over the Fit evidence budget of
+// 20,000, so the least similar one is dropped.
+const w3Frags = [
+  wFrag('w3', 'portfolio', 0, 'W3-NEAR' + 'x'.repeat(5_000), 0.1),
+  wFrag('w3', 'portfolio', 1, 'W3-FAR' + 'x'.repeat(5_000), 0.9),
+  wFrag('w3', 'portfolio', 2, 'W3-MID-A' + 'x'.repeat(5_000), 0.2),
+  wFrag('w3', 'portfolio', 3, 'W3-MID-B' + 'x'.repeat(5_000), 0.3),
+  wFrag('w3', 'portfolio', 4, 'W3-MID-C' + 'x'.repeat(5_000), 0.4),
+]
 const artW: IndexArtifact = { modelVersion: 'fake-embed-1', indexVersion: 'idx-w', dimensions: 2, fragments: [...w1Frags, ...w2Frags, ...w3Frags] }
 const scoringDataW = async (ids: string[]): Promise<ScoringData> => ({
   candidates: ids.map((id) => ({ profile: profile({ id, handle: id, name: `Name ${id}` }), portfolio: [] }) as CandidateInput),

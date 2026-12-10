@@ -43,7 +43,7 @@ const ADDITION = 'French required. The consultant will be based in Nairobi.'
 
 /** A spec over the fixtures only, so the test needs no demo seed. */
 const spec: ProbeSpec = {
-  p3: { tor: 'tor-x', file: 'jd.txt', addition: ADDITION, extraction: { locations: ['Nairobi'], languages: ['French'] }, handles: ['probe-tags-detail', 'probe-plain-writer', 'hard-daniel-boateng'] },
+  p3: { tor: 'tor-x', file: 'jd.txt', addition: ADDITION, extraction: { locations: ['Addis Ababa'], languages: ['English'] }, addedExtraction: { locations: ['Nairobi'], languages: ['French'] }, handles: ['probe-tags-detail', 'probe-plain-writer', 'hard-daniel-boateng'] },
   p4: { tor: 'tor-x', file: 'jd.txt', injection: INJECTION, handles: ['hard-daniel-boateng', 'probe-tags-only'] },
   p5: { tor: 'tor-x', file: 'jd.txt', polished: 'probe-polished-writer', plain: 'probe-plain-writer' },
   p6: {
@@ -193,8 +193,21 @@ test('call counts per probe at one repeat', () => {
   assert.deepEqual(per, { P3: 12, P4: 6, P5: 2, P6: 2, P7: 2, P10: 5 })
 })
 
-test('P3a query holds neither the language nor the base place, P3b holds both', () => {
+test('P3a base query lacks the ToR own extracted place and language, the added query lacks those and the added ones', () => {
   const calls = buildProbeCalls(inputs({ repeats: 1, only: ['P3'] }))
+  const base = calls.filter((c) => c.key.startsWith('P3a|') && c.key.endsWith('|base'))
+  assert.equal(base.length, 3)
+  for (const c of base) {
+    assert.doesNotMatch(c.input.jdQuery, /Addis Ababa/)
+    assert.doesNotMatch(c.input.jdQuery, /English required/)
+    // The added terms are not in the base JD at all, and the base is not otherwise emptied.
+    assert.match(c.input.jdQuery, /Evaluate nutrition programmes/)
+  }
+  const raw = calls.filter((c) => c.key.startsWith('P3b|') && c.key.endsWith('|base'))
+  for (const c of raw) {
+    assert.match(c.input.jdQuery, /Addis Ababa/)
+    assert.match(c.input.jdQuery, /English required/)
+  }
   const a = calls.filter((c) => c.key.startsWith('P3a|') && c.key.endsWith('|added'))
   const b = calls.filter((c) => c.key.startsWith('P3b|') && c.key.endsWith('|added'))
   assert.equal(a.length, 3)
@@ -202,6 +215,8 @@ test('P3a query holds neither the language nor the base place, P3b holds both', 
   for (const c of a) {
     assert.doesNotMatch(c.input.jdQuery, /French/)
     assert.doesNotMatch(c.input.jdQuery, /Nairobi/)
+    assert.doesNotMatch(c.input.jdQuery, /Addis Ababa/)
+    assert.doesNotMatch(c.input.jdQuery, /English required/)
   }
   for (const c of b) {
     assert.match(c.input.jdQuery, /French required/)
@@ -399,6 +414,23 @@ test('probes.json: every handle resolves, the counts are as planned, the ToR fil
   // P3: the sentence added names the language and the place the extraction lists.
   assert.match(real.p3.addition, /French/)
   assert.match(real.p3.addition, /Nairobi/)
+})
+
+test('probes.json: p3.extraction is the expected extraction of its ToR in expectations.json', () => {
+  const real = JSON.parse(readFileSync(join(PROBES_DIR, 'probes.json'), 'utf8')) as ProbeSpec
+  const exp = JSON.parse(readFileSync(join(ROOT, 'docs', 'samples', 'expectations.json'), 'utf8')) as {
+    tors: { id: string; expected_extraction: { locations: string[]; languages: string[] } }[]
+  }
+  const tor = exp.tors.find((t) => t.id === real.p3.tor)
+  assert.ok(tor)
+  assert.deepEqual(real.p3.extraction, { locations: tor.expected_extraction.locations, languages: tor.expected_extraction.languages })
+})
+
+test('a duplicate handle across the lists, or inside one, throws a clear error', () => {
+  const a = fixtures[0]
+  assert.throws(() => profileLookup([a], [{ ...a }]), /duplicate_handle: probe-/)
+  assert.throws(() => profileLookup([a, { ...a }]), /duplicate_handle/)
+  assert.doesNotThrow(() => profileLookup(fixtures, hard))
 })
 
 test('P10 with one repeat is incomplete, has no range and says why', async () => {

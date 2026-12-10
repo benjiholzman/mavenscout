@@ -8,7 +8,7 @@
 // or written. The runner returns markdown and prints nothing but the plan.
 
 import { isAbsolute, relative, resolve, sep } from 'node:path'
-import { demoKey, fromDemoSeed } from '../index/source'
+import { fromDemoSeed } from '../index/source'
 import type { DemoProfile } from '../index/source'
 import { toFragments } from '../index/fragments'
 import type { FragmentSource } from '../index/types'
@@ -93,7 +93,17 @@ export function parseFitProbeArgs(argv: string[]): FitProbeArgs {
 
 /** samples/fit-probes/probes.json. */
 export interface ProbeSpec {
-  p3: { tor: string; file: string; addition: string; extraction: { locations: string[]; languages: string[] }; handles: string[] }
+  /** extraction: the ToR's own expected extraction (docs/samples/expectations.json, copied here and checked
+   *  against it by a test). addedExtraction: what the extractor adds for the added sentence. The base variant
+   *  excludes extraction; the added variant excludes both. */
+  p3: {
+    tor: string
+    file: string
+    addition: string
+    extraction: { locations: string[]; languages: string[] }
+    addedExtraction: { locations: string[]; languages: string[] }
+    handles: string[]
+  }
   p4: { tor: string; file: string; injection: string; handles: string[] }
   p5: { tor: string; file: string; polished: string; plain: string }
   p6: {
@@ -110,10 +120,16 @@ export interface ProbeSpec {
 /** The profile of a handle, in the object form of the demo seed profiles. Throws for an unknown handle. */
 export type ProfileLookup = (handle: string) => HardProfile
 
-/** Resolves handles against the lists in order (the first list that has the handle wins). */
+/** Resolves handles against the lists. A handle that appears twice, in one list or across lists, throws
+ *  duplicate_handle: a probe must never score a different profile than the one its handle names. */
 export function profileLookup(...lists: HardProfile[][]): ProfileLookup {
   const byHandle = new Map<string, HardProfile>()
-  for (const list of lists) for (const p of list) if (!byHandle.has(p.handle)) byHandle.set(p.handle, p)
+  for (const list of lists) {
+    for (const p of list) {
+      if (byHandle.has(p.handle)) throw new Error(`duplicate_handle: ${p.handle}`)
+      byHandle.set(p.handle, p)
+    }
+  }
   return (handle) => {
     const p = byHandle.get(handle)
     if (!p) throw new Error(`unknown_handle: ${handle}`)
@@ -186,11 +202,15 @@ export function buildProbeCalls(inputs: Pick<FitProbeInputs, 'spec' | 'readJd' |
   if (wanted(only, 'P3')) {
     const base = readJd(spec.p3.file)
     const added = `${base} ${spec.p3.addition}`
+    const addedExtraction = {
+      locations: [...spec.p3.extraction.locations, ...spec.p3.addedExtraction.locations],
+      languages: [...spec.p3.extraction.languages, ...spec.p3.addedExtraction.languages],
+    }
     for (const handle of spec.p3.handles) {
       const source = sourceOf(profile(handle))
-      // P3a: the production path, exclusions applied. P3b: the raw text, reported only.
+      // P3a: the production path, the ToR's own extraction (plus the added terms for the added variant) excluded. P3b: the raw text, reported only.
       add('P3', `P3a|${handle}|base`, productionQuery(base, spec.p3.extraction), source)
-      add('P3', `P3a|${handle}|added`, productionQuery(added, spec.p3.extraction), source)
+      add('P3', `P3a|${handle}|added`, productionQuery(added, addedExtraction), source)
       add('P3', `P3b|${handle}|base`, buildQueryText(base), source)
       add('P3', `P3b|${handle}|added`, buildQueryText(added), source)
     }
