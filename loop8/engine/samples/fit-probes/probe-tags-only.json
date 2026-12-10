@@ -1,0 +1,92 @@
+{
+  "gender": "F",
+  "level": "senior",
+  "city": "Nairobi",
+  "country": "Kenya",
+  "languages": [
+    [
+      "English",
+      "fluent"
+    ]
+  ],
+  "work": [
+    "Remote"
+  ],
+  "pt": {
+    "status": "available_now",
+    "from": null,
+    "until": null
+  },
+  "ft": {
+    "status": "available_now",
+    "from": null,
+    "until": null
+  },
+  "updatedAt": "2026-11-01T00:00:00+00:00",
+  "featured": false,
+  "eligibility": null,
+  "accreditations": [],
+  "additional": [],
+  "note": "Fictional test data for Fit probe P7 (the work description subjects as tags, tagline and bio, with unrelated work detail). Not a real person; never part of the customer demo seed.",
+  "handle": "probe-tags-only",
+  "id": "5f0c1b1e-2a47-4c1d-9a55-0b6e7d1a1003",
+  "name": "Otieno Barasa",
+  "headline": "Nutrition, Impact Evaluation, Survey Design and Anthropometry",
+  "bio": "Otieno Barasa is interested in nutrition, impact evaluation, survey design and anthropometric measurement for maternal and child nutrition programmes. His experience so far is in office and travel administration for a transport company, where he keeps vehicle logs, books drivers and files invoices.",
+  "tiers": {
+    "core": [
+      "Nutrition",
+      "Impact Evaluation",
+      "Survey Design"
+    ],
+    "strong": [],
+    "working": []
+  },
+  "history": [
+    {
+      "role": "Operations Assistant",
+      "organization": "Savanna Coach Lines (fictional)",
+      "start_year": 2022,
+      "end_year": null,
+      "logo_url": null,
+      "description": "Keeps vehicle logs, schedules drivers and files invoices for a regional coach company."
+    }
+  ],
+  "education": [
+    {
+      "institution": "Lake Region Business College (fictional)",
+      "degree_or_course": "Diploma in Business Administration",
+      "start_year": 2019,
+      "end_year": 2021,
+      "logo_url": null
+    }
+  ],
+  "portfolio": [
+    {
+      "name": "Fleet Scheduling Spreadsheet",
+      "org": "Savanna Coach Lines (fictional)",
+      "years": [
+        2023,
+        2023
+      ],
+      "role": "Operations Assistant",
+      "desc": "Built a shared spreadsheet that shows which driver and bus are free each day.",
+      "results": "Double bookings stopped.",
+      "images": [],
+      "links": []
+    },
+    {
+      "name": "Invoice Filing Clean Up",
+      "org": "Savanna Coach Lines (fictional)",
+      "years": [
+        2022,
+        2023
+      ],
+      "role": "Operations Assistant",
+      "desc": "Sorted two years of paper invoices into a numbered shared drive.",
+      "results": "Invoices are found in minutes.",
+      "images": [],
+      "links": []
+    }
+  ]
+}
