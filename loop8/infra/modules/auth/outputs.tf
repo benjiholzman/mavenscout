@@ -18,6 +18,11 @@ output "test_user_secret_name" {
   value       = aws_secretsmanager_secret.test_user.name
 }
 
+output "test_user_secret_arn" {
+  description = "ARN of the secret that holds the user name and the password of the test user, for the roles that may read it"
+  value       = aws_secretsmanager_secret.test_user.arn
+}
+
 output "login_domain" {
   description = "Host name of the hosted login, without the scheme"
   value       = "${aws_cognito_user_pool_domain.this.domain}.auth.${data.aws_region.current.region}.amazoncognito.com"
