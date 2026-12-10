@@ -14,6 +14,7 @@ Run these from this folder.
 | `npm run local` | Runs one job end to end on this machine and prints the ranking. |
 | `npm run local -- path/to/job.json` | Same, with your own job file instead of `samples/sample-job.json`. |
 | `npm run compare` | Ranks the sample ToRs and the hard cases with the placeholder and the semantic engine (fake models) and prints the comparison. |
+| `npm run fit-probes` | Runs the Fit checks of the customer document (P3 to P7 and P10) with fake models. Options are in the Fit section. |
 | `npm run make-sample-index` | Rewrites `samples/sample-index.json` (fake data for the offline semantic run). |
 | `npm run build` | Writes `dist/api.zip` and `dist/worker.zip`. |
 
@@ -33,6 +34,7 @@ Run these from this folder.
 8. Profile dates are fixed. Every date in the pool comes from one constant, `REFERENCE_DATE` in `src/eval/compare.ts` (2026-11-18, the run date of `docs/samples/ranking-baseline.md`): demo profiles are dated their `updated` days before it, and every fixture is dated on it, replacing the date in its file. After total and Fit, the placeholder breaks ties on that date, so the tie order no longer changes with the day of the run. A fixture is therefore at least as fresh as any demo profile, so on the placeholder it wins a tie on total and Fit unless the demo profile was also updated on that date (then the id decides).
 9. Baseline check: the run reads `docs/samples/ranking-baseline.md`, takes its fixed requirements top 5 and top 10 counts from the summary line, and prints whether the manual side's customer ToR counts are the same (`match` or `mismatch`). The baseline reads its profiles from the database and this command reads the seed files, so a mismatch can come from either side.
 10. Output: a markdown table on stdout and in `loop8/internal/compare-<timestamp>.md` (gitignored). Handles, ranks and scores only.
+11. Fit spread: a "Fit spread" section per set, after the per case table, for the AI side only. It counts the AI result rows in each range of `RUBRIC_BANDS` (the ranges of the Fit prompt, `src/stage2/fit.ts`), lists the Fit of each expected handle and each decoy with its range, gives the median Fit of the expected handles that were ranked, and the Fit fallbacks summed from the `fit` records. A result row that the Fit call did not judge (outside the shortlist, past the Fit cap, or a failed call) carries a similarity estimate, so the counts cover every ranked row. In fake mode the section says the scores come from the fake model. Counts, handles and scores only.
 
 `--models=fake` is the default: the embedder and the text model are deterministic fakes and the index is built in memory, so the AI column proves the plumbing only.
 
@@ -42,6 +44,18 @@ Read the live numbers with these two facts in mind:
 
 1. The live artifact is built by `scripts/build-index.ts`, which drops the history entries written as tuples (and tuple education and accreditation entries). Seven demo profiles have tuple history, so for those seven the AI side sees less text than the manual side does (the fake mode index is built from the normalized profiles and does not have this gap).
 2. In live and fake mode the AI side asks Fit for the first `FIT_CAP` shortlisted candidates in similarity order (200 by default, the same as the stage 1 cap, so it normally does not bind). If the shortlist is longer, the rest keep a capped similarity estimate, and the job records and logs `fit_cap_hit` with the cap and the number of candidates beyond it.
+
+## Fit (prompt fit-v3)
+
+Fit gives one score from 0 to 100 per candidate for one job description (`src/stage2/fit.ts`, `FIT_PROMPT_VERSION` `fit-v3`). It is never built from sub scores. The customer rubric, with the measured spread, is `loop8/docs/client-proposal/fit-rubric.md`.
+
+1. Evidence: Fit reads the whole profile of the candidate. `fitEvidence` (`src/stage2/fit-evidence.ts`) takes every fragment of the candidate (`Candidate.fragments` from `src/search/cosine.ts`), puts them in the fixed profile order (tagline, bio, portfolio, work history, education, additional experience, credential, expertise tags) and labels them E1, E2 and so on. Only type and text reach the prompt, never ids or metadata. The components call and the summaries still read the top 5 fragments.
+2. Size budget: when the text is over `MAX_FIT_EVIDENCE_CHARS` (40,000 characters), `fitEvidence` drops the fragments with the lowest similarity first until it fits. The `fit` record of the job carries `evidenceTrimmed`, the number of candidates that were trimmed. The demo profiles never reach the budget.
+3. Ranges: `RUBRIC_BANDS` holds the six ranges (90 to 100, 80 to 89, 65 to 79, 50 to 64, 25 to 49, 0 to 24). Their texts are in the system prompt and word for word in the rubric document, and a test checks that. A change to a band text needs the document changed in the same commit.
+4. Prompt: the fit-v2 wording plus the ranges and a few short rules (a tag or claim needs detail behind it, work done in the named places counts and residence does not, substance not writing, an ignore list that includes languages even when required, total career length and employer prestige, and the data rule, including any text that asks for a score). The reply shape and `parseFitOutput` are unchanged. A longer prompt with a four part checklist and a range first reply were measured and gave less consistent scores, so they are not used.
+5. Measured on 2026-12-10 (live, Haiku 5.5): about 2,580 input and 108 output tokens per Fit call.
+
+`npm run fit-probes` runs the checks of the customer document at the Fit call level (`src/eval/fit-probes.ts`, fixtures in `samples/fit-probes/`). The default is `--models=fake`, which proves the plumbing only. `--models=live` without `--confirm-live` prints the planned number of calls and makes no call. `--models=live --confirm-live` calls the Fit model of the job settings and costs money. `--repeats=N` sets the repeats per row (default 3, at most 10). `--only=P3,P4` runs only those probes. The report goes to `loop8/internal/fit-probes-<timestamp>.md` and holds handles, probe ids and scores only.
 
 ## Packaging
 
