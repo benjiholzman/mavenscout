@@ -47,6 +47,17 @@ test('topFragments limited to 5, ties by fragmentId; candidate ties by profileId
   assert.deepEqual(r.shortlist[0].topFragments.map((t) => t.fragment.fragmentId), ['a', 'b', 'c', 'd', 'e'])
 })
 
+test('fragments holds every fragment of the profile in artifact order; topFragments is unchanged', () => {
+  const frags = ['g', 'f', 'e', 'd', 'c', 'b', 'a'].map((id, i) => f(id, 'A', [1, i]))
+  const a = art([...frags, f('z', 'B', [1, 0])])
+  const r = searchPool([1, 0], a, ['A', 'B'], opts)
+  const cand = r.shortlist.find((c) => c.profileId === 'A')!
+  assert.deepEqual(cand.fragments.map((t) => t.fragment.fragmentId), ['g', 'f', 'e', 'd', 'c', 'b', 'a'])
+  assert.deepEqual(cand.fragments.map((t) => t.similarity), frags.map((x) => cosine([1, 0], x.vector)))
+  assert.deepEqual(cand.topFragments.map((t) => t.fragment.fragmentId), ['g', 'f', 'e', 'd', 'c'])
+  assert.deepEqual(r.shortlist.find((c) => c.profileId === 'B')!.fragments.map((t) => t.fragment.fragmentId), ['z'])
+})
+
 test('notIndexed lists pool ids without fragments, sorted', () => {
   const a = art([f('a1', 'A', [1, 0])])
   const r = searchPool([1, 0], a, ['Z', 'A', 'M'], opts)

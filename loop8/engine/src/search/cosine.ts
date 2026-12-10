@@ -5,6 +5,8 @@ export type EmbedText = (text: string) => Promise<number[]>
 export interface Candidate {
   profileId: string
   similarity: number
+  /** Every fragment of the profile with its similarity, in artifact order. */
+  fragments: { fragment: IndexFragment; similarity: number }[]
   topFragments: { fragment: IndexFragment; similarity: number }[]
 }
 
@@ -52,8 +54,9 @@ export function searchPool(
   }
   const candidates: Candidate[] = []
   for (const [profileId, list] of byProfile) {
+    const fragments = list.slice()
     list.sort((x, y) => y.similarity - x.similarity || cmp(x.fragment.fragmentId, y.fragment.fragmentId))
-    candidates.push({ profileId, similarity: list[0].similarity, topFragments: list.slice(0, opts.topFragments) })
+    candidates.push({ profileId, similarity: list[0].similarity, fragments, topFragments: list.slice(0, opts.topFragments) })
   }
   candidates.sort((x, y) => y.similarity - x.similarity || cmp(x.profileId, y.profileId))
   const notIndexed = [...new Set(poolIds)].filter((id) => !byProfile.has(id)).sort(cmp)
