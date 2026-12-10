@@ -117,4 +117,7 @@ module "engine_secrets" {
 
   # The engineers assume this role, so they read the secrets through it
   reader_role_names = [module.bedrock_invoke.role_name]
+
+  # The engineers also read the test user password to get a token for npm run baseline
+  extra_read_secret_arns = [module.auth.test_user_secret_arn]
 }

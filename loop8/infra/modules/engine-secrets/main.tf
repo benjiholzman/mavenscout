@@ -12,8 +12,8 @@ resource "aws_secretsmanager_secret" "this" {
   recovery_window_in_days = 7
 }
 
-# Read access for named roles. One action on the secrets this module creates, so
-# the roles cannot read any other secret. The policy is attached to roles that the
+# Read access for named roles. One action on the secrets this module creates and on
+# the ARNs listed in extra_read_secret_arns, so the roles cannot read any other secret. The policy is attached to roles that the
 # pipeline manages (the apply role cannot change Loop8-ReadOnly).
 data "aws_iam_policy_document" "read" {
   count = length(var.reader_role_names) > 0 ? 1 : 0
@@ -21,7 +21,7 @@ data "aws_iam_policy_document" "read" {
   statement {
     sid       = "ReadEngineSecrets"
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = [for s in aws_secretsmanager_secret.this : s.arn]
+    resources = concat([for s in aws_secretsmanager_secret.this : s.arn], var.extra_read_secret_arns)
     effect    = "Allow"
   }
 }

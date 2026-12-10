@@ -13,3 +13,14 @@ variable "reader_role_names" {
   type        = list(string)
   default     = []
 }
+
+variable "extra_read_secret_arns" {
+  description = "ARNs of secrets created elsewhere that the reader roles may also read, for example the test user secret of the auth module. Exact ARNs only, no wildcard. Ignored when reader_role_names is empty"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for a in var.extra_read_secret_arns : !strcontains(a, "*")])
+    error_message = "Give exact secret ARNs, not wildcards."
+  }
+}
