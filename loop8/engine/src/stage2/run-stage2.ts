@@ -36,6 +36,7 @@ import type { Candidate } from '../search/cosine'
 import { log } from '../shared/log'
 import { judgeComponents } from './components'
 import { judgeFit, type FitInput } from './fit'
+import { fitEvidence } from './fit-evidence'
 import { DeadlineError, isRetryable, isThrottling, REQUEST_TIMEOUT_MS, ReplyError } from './retry'
 import { writeSummary } from './summary'
 
@@ -201,8 +202,9 @@ interface Scored {
   flag: string
   template: string
   reason: string
-  /** The Fit call input, only when Fit was judged in this run: the components call reuses it. */
-  fitInput?: FitInput
+  /** The components call input, only when Fit was judged in this run: the work description and the top
+   *  fragments, as before Fit read the whole profile. */
+  partsInput?: FitInput
 }
 
 export async function runStage2(items: Stage2Item[], ctx: EngineContext, o: Stage2Options): Promise<void> {
@@ -233,11 +235,13 @@ export async function runStage2(items: Stage2Item[], ctx: EngineContext, o: Stag
   // assesses the same set and makes at most fitCap calls.
   const inCap = new Set(items.filter((i) => i.shortlisted).slice(0, cap).map((i) => i.candidate.profileId))
   const targets = present.filter((i) => inCap.has(i.candidate.profileId))
-  const fits = new Map<string, { fit: number; reason: string; input: FitInput }>()
+  const fits = new Map<string, { fit: number; reason: string; partsInput: FitInput }>()
   const failed = new Set<string>()
   const skipped = new Set<string>()
   const fitErrors: unknown[] = []
   const fitUsage = { tokensIn: 0, tokensOut: 0, fallbacks: 0 }
+  // Candidates whose Fit evidence went over the size budget and was trimmed, among those whose call ended.
+  let evidenceTrimmed = 0
   // The run deadline. Without ctx.deadlineAt (local runs, tests) nothing is ever stopped.
   const now = o.now ?? Date.now
   const summaryStop = ctx.deadlineAt === undefined ? Infinity : ctx.deadlineAt - FINISH_RESERVE_MS - REQUEST_TIMEOUT_MS
@@ -253,13 +257,16 @@ export async function runStage2(items: Stage2Item[], ctx: EngineContext, o: Stag
       skipped.add(id)
       return
     }
-    const input: FitInput = {
+    // Fit reads the whole profile; the components call keeps the top fragments.
+    const evidence = fitEvidence(item.candidate.fragments)
+    const input: FitInput = { jdQuery: o.jdQuery, fragments: evidence.fragments }
+    const partsInput: FitInput = {
       jdQuery: o.jdQuery,
       fragments: item.candidate.topFragments.map(({ fragment: f }) => ({ fragmentId: f.fragmentId, type: f.type, text: f.text })),
     }
     try {
       const out = await judgeFit(fitModel, settings.fitModel, input, o.callOptions)
-      fits.set(id, { fit: out.fit, reason: out.reason, input })
+      fits.set(id, { fit: out.fit, reason: out.reason, partsInput })
       fitUsage.tokensIn += out.inputTokens
       fitUsage.tokensOut += out.outputTokens
     } catch (err) {
@@ -279,9 +286,11 @@ export async function runStage2(items: Stage2Item[], ctx: EngineContext, o: Stag
       log('fit_call_failed', { jobId: o.jobId, errorName: errorName(err) })
       ctx.record('fit_fallback', { durationMs: Date.now() - start })
     }
+    // Success or failure, not a deadline skip (that path returns above).
+    if (evidence.trimmed > 0) evidenceTrimmed++
   })
   const attempted = targets.length - skipped.size
-  ctx.record('fit', { durationMs: Date.now() - fitStart, calls: attempted, ...fitUsage, ...fitStats, skipped: skipped.size })
+  ctx.record('fit', { durationMs: Date.now() - fitStart, calls: attempted, ...fitUsage, ...fitStats, skipped: skipped.size, evidenceTrimmed })
   if (skipped.size > 0) {
     ctx.record('fit_deadline_hit', { durationMs: 0, skipped: skipped.size })
     log('fit_deadline_hit', { jobId: o.jobId, skipped: skipped.size })
@@ -313,7 +322,7 @@ export async function runStage2(items: Stage2Item[], ctx: EngineContext, o: Stag
         must_haves_passed: s.must_haves_passed,
         narrative: join(flag, template),
       }
-      scored.push({ item, result, flag, template, reason: judged?.reason ?? '', fitInput: judged?.input })
+      scored.push({ item, result, flag, template, reason: judged?.reason ?? '', partsInput: judged?.partsInput })
     } catch {
       await ctx.fallback(id, 'score_failed')
     }
@@ -326,7 +335,7 @@ export async function runStage2(items: Stage2Item[], ctx: EngineContext, o: Stag
   const byId = new Map(scored.map((s) => [s.result.profile_id, s]))
   const ranked = rankResults(scored.map((s) => s.result)).map((r) => byId.get(r.profile_id) as Scored)
   const top = ranked.slice(0, summarySlots)
-  const componentTargets = ranked.filter((s) => s.fitInput !== undefined).slice(0, componentSlots)
+  const componentTargets = ranked.filter((s) => s.partsInput !== undefined).slice(0, componentSlots)
   const texts = new Map<string, string>()
   const sumUsage = { tokensIn: 0, tokensOut: 0, fallbacks: 0 }
   const sumStats: CallStats = { throttles: 0, retries: 0 }
@@ -370,7 +379,7 @@ export async function runStage2(items: Stage2Item[], ctx: EngineContext, o: Stag
     sumEnd = Date.now()
   }
 
-  // The same work description and fragments as the candidate's Fit call, plus the work places. A failure
+  // The work description and the top fragments of the candidate, plus the work places. A failure
   // never fails the candidate or the job: the candidate is only left without components. With no work
   // places there is nothing to judge regional experience on, so it is null whatever the model replied.
   // With work places a null reply means the evidence shows no work there, so it is stored as 0.
@@ -380,7 +389,7 @@ export async function runStage2(items: Stage2Item[], ctx: EngineContext, o: Stag
   const regionalOf = (v: number | null): number | null => (workPlaces.length === 0 ? null : v ?? 0)
   const judgeParts = async (s: Scored): Promise<void> => {
     try {
-      const out = await judgeComponents(compModel, settings.fitModel, { ...(s.fitInput as FitInput), workPlaces }, o.callOptions)
+      const out = await judgeComponents(compModel, settings.fitModel, { ...(s.partsInput as FitInput), workPlaces }, o.callOptions)
       components.set(s.result.profile_id, { ...out.components, regional_experience: regionalOf(out.components.regional_experience) })
       if (out.regionalLowered) regionalLowered++
       compUsage.tokensIn += out.inputTokens
