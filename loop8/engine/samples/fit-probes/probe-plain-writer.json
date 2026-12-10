@@ -1,0 +1,106 @@
+{
+  "gender": "F",
+  "level": "senior",
+  "city": "Nairobi",
+  "country": "Kenya",
+  "languages": [
+    [
+      "English",
+      "fluent"
+    ]
+  ],
+  "work": [
+    "Remote"
+  ],
+  "pt": {
+    "status": "available_now",
+    "from": null,
+    "until": null
+  },
+  "ft": {
+    "status": "available_now",
+    "from": null,
+    "until": null
+  },
+  "updatedAt": "2026-11-01T00:00:00+00:00",
+  "featured": false,
+  "eligibility": null,
+  "accreditations": [],
+  "additional": [],
+  "note": "Fictional test data for Fit probe P5 (plain, terse, with spelling mistakes). Not a real person; never part of the customer demo seed.",
+  "handle": "probe-plain-writer",
+  "id": "5f0c1b1e-2a47-4c1d-9a55-0b6e7d1a1002",
+  "name": "Kamau Mwangi",
+  "headline": "nutrition evalution lead. surveys, child growth, impact studys",
+  "bio": "Kamau Mwangi. 9 years doing evalutions of nutrition programmes for mothers and small children. did houshold surveys with measuring of children, made comparison groups for impact studys, wrote the reports for programme teams and ministry.",
+  "tiers": {
+    "core": [
+      "Nutrition",
+      "Impact Evaluation"
+    ],
+    "strong": [
+      "Survey Design"
+    ],
+    "working": []
+  },
+  "history": [
+    {
+      "role": "Senior Evalution Specialist",
+      "organization": "Lakeview Evaluation Group (fictional)",
+      "start_year": 2017,
+      "end_year": null,
+      "logo_url": null,
+      "description": "leads design, fieldwork and analisis of nutrition evalutions, from sampling to final report."
+    }
+  ],
+  "education": [
+    {
+      "institution": "Rift Valley Institute of Public Health (fictional)",
+      "degree_or_course": "MSc Public Health Nutrition",
+      "start_year": 2013,
+      "end_year": 2015,
+      "logo_url": null
+    }
+  ],
+  "portfolio": [
+    {
+      "name": "Endline evalution child nutrition programme",
+      "org": "Lakeview Evaluation Group (fictional)",
+      "years": [
+        2021,
+        2023
+      ],
+      "role": "Evalution Lead",
+      "desc": "lead endline evalution, quasi experimental. matched programme and comparison districts. measured stunting and wasting of children under 5.",
+      "results": "final report: stunting fell a lot in programme districts. used for next funding phase.",
+      "images": [],
+      "links": []
+    },
+    {
+      "name": "Houshold anthropometric survey",
+      "org": "Lakeview Evaluation Group (fictional)",
+      "years": [
+        2019,
+        2020
+      ],
+      "role": "Survey Lead",
+      "desc": "made sampling and measuring protocols, 4000 children surveyed, trained 40 enumerators, checked height and weight data quality.",
+      "results": "data quality targets met. survey used again as baseline later.",
+      "images": [],
+      "links": []
+    },
+    {
+      "name": "Evalution reports",
+      "org": "Lakeview Evaluation Group (fictional)",
+      "years": [
+        2017,
+        2018
+      ],
+      "role": "Analyst",
+      "desc": "analised monitoring data, wrote evalution reports and policy briefs for county health depts.",
+      "results": "two county depts changed feeding programmes after briefs.",
+      "images": [],
+      "links": []
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "gender": "F",
+  "level": "senior",
+  "city": "Nairobi",
+  "country": "Kenya",
+  "languages": [
+    [
+      "English",
+      "fluent"
+    ]
+  ],
+  "work": [
+    "Remote"
+  ],
+  "pt": {
+    "status": "available_now",
+    "from": null,
+    "until": null
+  },
+  "ft": {
+    "status": "available_now",
+    "from": null,
+    "until": null
+  },
+  "updatedAt": "2026-11-01T00:00:00+00:00",
+  "featured": false,
+  "eligibility": null,
+  "accreditations": [],
+  "additional": [],
+  "note": "Fictional test data for Fit probe P7 (the same tags with strong detailed work). Not a real person; never part of the customer demo seed.",
+  "handle": "probe-tags-detail",
+  "id": "5f0c1b1e-2a47-4c1d-9a55-0b6e7d1a1004",
+  "name": "Achola Atieno",
+  "headline": "Nutrition, Impact Evaluation, Survey Design and Anthropometry",
+  "bio": "Achola Atieno is a nutrition evaluator. Over eleven years she has led impact evaluations of maternal and child nutrition programmes, designed and run household surveys with anthropometric measurement, and trained survey teams in the field.",
+  "tiers": {
+    "core": [
+      "Nutrition",
+      "Impact Evaluation",
+      "Survey Design"
+    ],
+    "strong": [],
+    "working": []
+  },
+  "history": [
+    {
+      "role": "Evaluation Team Lead",
+      "organization": "Highland Health Research (fictional)",
+      "start_year": 2015,
+      "end_year": null,
+      "logo_url": null,
+      "description": "Leads impact evaluations of nutrition programmes with comparison groups, including survey design, fieldwork supervision and statistical analysis in Stata."
+    }
+  ],
+  "education": [
+    {
+      "institution": "Lake Region Business College (fictional)",
+      "degree_or_course": "MSc Applied Statistics",
+      "start_year": 2011,
+      "end_year": 2013,
+      "logo_url": null
+    }
+  ],
+  "portfolio": [
+    {
+      "name": "Impact Evaluation of a Maternal Nutrition Programme",
+      "org": "Highland Health Research (fictional)",
+      "years": [
+        2020,
+        2022
+      ],
+      "role": "Evaluation Lead",
+      "desc": "Designed a difference-in-differences evaluation across twelve districts, led the endline household survey of 3,500 households with child height and weight measurement, and analysed change in stunting and wasting.",
+      "results": "Showed a measurable fall in stunting and was used to decide the next funding round.",
+      "images": [],
+      "links": []
+    },
+    {
+      "name": "Nutrition Survey Training",
+      "org": "Highland Health Research (fictional)",
+      "years": [
+        2018,
+        2019
+      ],
+      "role": "Survey Trainer",
+      "desc": "Wrote the measurement protocols and trained sixty enumerators in standardised anthropometric measurement, then supervised the data quality checks.",
+      "results": "Measurement error fell below the survey target.",
+      "images": [],
+      "links": []
+    },
+    {
+      "name": "Programme Contribution Analysis",
+      "org": "Highland Health Research (fictional)",
+      "years": [
+        2016,
+        2017
+      ],
+      "role": "Analyst",
+      "desc": "Built a theory-based contribution analysis for a community nutrition programme and wrote the evaluation report for the ministry.",
+      "results": "The ministry adopted three of the report recommendations.",
+      "images": [],
+      "links": []
+    }
+  ]
+}
