@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { EVIDENCE_ORDER, MAX_FIT_EVIDENCE_CHARS, fitEvidence } from '../src/stage2/fit-evidence'
+import { EVIDENCE_ORDER, MAX_FIT_EVIDENCE_CHARS, MAX_FIT_FRAGMENT_CHARS, fitEvidence } from '../src/stage2/fit-evidence'
 import type { EvidenceItem } from '../src/stage2/fit-evidence'
 import { toFragments } from '../src/index/fragments'
 
@@ -46,9 +46,15 @@ test('an unknown type goes last, in input order', () => {
 })
 
 test('nothing is trimmed under the budget, and an empty list gives an empty list', () => {
-  const all = [item('a', 'bio', 'x'.repeat(MAX_FIT_EVIDENCE_CHARS - 10)), item('b', 'portfolio', 'y'.repeat(10))]
+  const all = [
+    item('a', 'bio', 'x'.repeat(MAX_FIT_FRAGMENT_CHARS)),
+    item('c', 'work_history', 'z'.repeat(MAX_FIT_FRAGMENT_CHARS)),
+    item('d', 'education', 'w'.repeat(MAX_FIT_FRAGMENT_CHARS)),
+    item('e', 'credential', 'v'.repeat(MAX_FIT_FRAGMENT_CHARS - 10)),
+    item('b', 'portfolio', 'y'.repeat(10)),
+  ]
   const out = fitEvidence(all)
-  assert.equal(out.fragments.length, 2)
+  assert.equal(out.fragments.length, 5)
   assert.equal(out.trimmed, 0)
   assert.deepEqual(fitEvidence([]), { fragments: [], trimmed: 0 })
 })
@@ -74,12 +80,41 @@ test('a similarity tie drops the larger fragment id first', () => {
   assert.deepEqual(out.fragments.map((f) => f.fragmentId), ['c', 'a'])
 })
 
-test('the default budget is 40,000 characters', () => {
-  assert.equal(MAX_FIT_EVIDENCE_CHARS, 40_000)
-  const all = [item('a', 'bio', 'x'.repeat(30_000), 0.9), item('b', 'portfolio', 'y'.repeat(30_000), 0.1)]
+test('the default budgets are 20,000 characters in total and 5,000 per fragment', () => {
+  assert.equal(MAX_FIT_EVIDENCE_CHARS, 20_000)
+  assert.equal(MAX_FIT_FRAGMENT_CHARS, 5_000)
+  // Five fragments of 5,000 are 25,000: the lowest similarity one goes.
+  const all = [
+    item('a', 'bio', 'x'.repeat(5_000), 0.9),
+    item('b', 'portfolio', 'y'.repeat(5_000), 0.1),
+    item('c', 'portfolio', 'y'.repeat(5_000), 0.5),
+    item('d', 'work_history', 'y'.repeat(5_000), 0.6),
+    item('e', 'education', 'y'.repeat(5_000), 0.7),
+  ]
   const out = fitEvidence(all)
-  assert.deepEqual(out.fragments.map((f) => f.fragmentId), ['a'])
+  assert.deepEqual(out.fragments.map((f) => f.fragmentId), ['a', 'c', 'd', 'e'])
   assert.equal(out.trimmed, 1)
+})
+
+test('an oversized high similarity bio is cut and the 15 short items all stay', () => {
+  const short = Array.from({ length: 15 }, (_, i) => item(`s${String(i).padStart(2, '0')}`, 'portfolio', 'p'.repeat(200), 0.1))
+  const out = fitEvidence([item('bio', 'bio', 'b'.repeat(45_000), 0.99), ...short])
+  assert.equal(out.fragments.length, 16)
+  assert.equal(out.fragments[0].fragmentId, 'bio')
+  assert.equal(out.fragments[0].text.length, MAX_FIT_FRAGMENT_CHARS)
+  assert.ok(out.fragments.slice(1).every((f) => f.text.length === 200))
+  // Only the bio was cut: trimmed counts cut or dropped fragments.
+  assert.equal(out.trimmed, 1)
+})
+
+test('a cut fragment that is then dropped counts once, and the fragment cap can be set', () => {
+  const out = fitEvidence([item('a', 'bio', 'a'.repeat(150), 0.1), item('b', 'portfolio', 'b'.repeat(60), 0.9)], 100, 80)
+  assert.deepEqual(out.fragments, [{ fragmentId: 'b', type: 'portfolio', text: 'b'.repeat(60) }])
+  assert.equal(out.trimmed, 1)
+  const kept = fitEvidence([item('a', 'bio', 'a'.repeat(150), 0.9), item('b', 'portfolio', 'b'.repeat(60), 0.1)], 1_000, 80)
+  assert.equal(kept.fragments[0].text.length, 80)
+  assert.equal(kept.fragments[1].text.length, 60)
+  assert.equal(kept.trimmed, 1)
 })
 
 test('the output carries fragmentId, type and text only', () => {
