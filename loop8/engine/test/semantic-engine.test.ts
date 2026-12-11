@@ -355,7 +355,7 @@ test('stage 2: modelIds carry fit and text model ids, promptVersion combines the
   const e = stage2(m, { fitModelId: 'fit-x', textModelId: 'text-y' })
   assert.deepEqual(e.modelIds, { embed: 'fake-embed-1', fit: 'fit-x', text: 'text-y', index: 'idx-1' })
   assert.equal(e.promptVersion, `${FIT_PROMPT_VERSION}+${COMPONENTS_PROMPT_VERSION}+${SUMMARY_PROMPT_VERSION}`)
-  assert.equal(e.promptVersion, 'fit-v2+components-v3+summary-v2')
+  assert.equal(e.promptVersion, 'fit-v3+components-v3+summary-v2')
   const d = stage2(m)
   assert.equal(d.modelIds.fit, loadSettings({}).fitModel)
   assert.equal(d.modelIds.text, loadSettings({}).textModel)
@@ -1294,4 +1294,92 @@ test('stage 2: no work place reaches a Fit call, the Fit calls are the same with
     assert.ok(!c.user.includes('Nairobi') && !c.user.includes('Mombasa'))
   }
   for (const c of without.componentsCalls) assert.deepEqual(workPlacesIn(c), [])
+})
+
+// ---- Fit reads the whole profile -----------------------------------------------------
+
+const vecAt = (angle: number): number[] => [Math.cos(angle), Math.sin(angle)]
+const wFrag = (profileId: string, type: string, n: number, text: string, angle: number) =>
+  ({ fragmentId: `${profileId}#${type}#${n}`, profileId, type, text, vector: vecAt(angle) })
+// w1 has 7 fragments; the tagline and the bio are the least similar to the query [1, 0], so the top 5 leave them out.
+const w1Frags = [
+  wFrag('w1', 'tagline', 0, 'W1-TAGLINE', 1.2),
+  wFrag('w1', 'bio', 0, 'W1-BIO', 1.1),
+  wFrag('w1', 'portfolio', 0, 'W1-PORT-0', 0.1),
+  wFrag('w1', 'portfolio', 1, 'W1-PORT-1', 0.2),
+  wFrag('w1', 'work_history', 0, 'W1-WORK', 0.3),
+  wFrag('w1', 'education', 0, 'W1-EDU', 0.4),
+  wFrag('w1', 'credential', 0, 'W1-CRED', 0.5),
+]
+const w2Frags = [wFrag('w2', 'portfolio', 0, 'W2-PORT', 0.2), wFrag('w2', 'bio', 0, 'W2-BIO', 0.6)]
+// w3 has five fragments of 5,000 characters or more, 25,000 once each is cut: over the Fit evidence budget of
+// 20,000, so the least similar one is dropped.
+const w3Frags = [
+  wFrag('w3', 'portfolio', 0, 'W3-NEAR' + 'x'.repeat(5_000), 0.1),
+  wFrag('w3', 'portfolio', 1, 'W3-FAR' + 'x'.repeat(5_000), 0.9),
+  wFrag('w3', 'portfolio', 2, 'W3-MID-A' + 'x'.repeat(5_000), 0.2),
+  wFrag('w3', 'portfolio', 3, 'W3-MID-B' + 'x'.repeat(5_000), 0.3),
+  wFrag('w3', 'portfolio', 4, 'W3-MID-C' + 'x'.repeat(5_000), 0.4),
+]
+const artW: IndexArtifact = { modelVersion: 'fake-embed-1', indexVersion: 'idx-w', dimensions: 2, fragments: [...w1Frags, ...w2Frags, ...w3Frags] }
+const scoringDataW = async (ids: string[]): Promise<ScoringData> => ({
+  candidates: ids.map((id) => ({ profile: profile({ id, handle: id, name: `Name ${id}` }), portfolio: [] }) as CandidateInput),
+  expertise: expertiseIdx,
+  orgs: orgIdx,
+  missing: [],
+})
+const engineW = (m: FakeModel) => createSemanticEngine({ artifact: artW, embed, textModel: m.model, scoringData: scoringDataW, extraction: placesExtraction(['Kenya']) })
+const jobW = (id: string, poolIds: string[]): RankJob => ({ jobId: id, jobDescriptionId: `jd-${id}`, requirements: reqs, poolIds, jdText: 'Health systems evaluation' })
+const wCalls = (tag: string) => (calls: TextRequest[]) => calls.filter((c) => c.user.includes(tag))
+const textsOf = (all: { text: string }[]) => all.map((f) => f.text)
+
+test('stage 2: the Fit prompt of a candidate holds every fragment of the profile in the profile order, and none of another candidate', async () => {
+  const m = fakeModel()
+  await runEngine(jobW('w-all', ['w1', 'w2']), engineW(m), io5())
+  const w1 = wCalls('W1-')(m.fitCalls)
+  assert.equal(w1.length, 1)
+  const evidence = JSON.parse((w1[0].user.match(/<evidence>\n([\s\S]*)\n<\/evidence>/) as RegExpMatchArray)[1])
+  assert.deepEqual(textsOf(evidence), ['W1-TAGLINE', 'W1-BIO', 'W1-PORT-0', 'W1-PORT-1', 'W1-WORK', 'W1-EDU', 'W1-CRED'])
+  assert.deepEqual(evidence.map((e: { label: string }) => e.label), ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7'])
+  assert.ok(!w1[0].user.includes('W2-'))
+  const w2 = wCalls('W2-')(m.fitCalls)
+  assert.deepEqual(textsOf(JSON.parse((w2[0].user.match(/<evidence>\n([\s\S]*)\n<\/evidence>/) as RegExpMatchArray)[1])), ['W2-BIO', 'W2-PORT'])
+  assert.ok(!w2[0].user.includes('W1-'))
+})
+
+test('stage 2: the Fit prompt of a candidate is byte identical when the same job is ranked over two different pools', async () => {
+  const a = fakeModel()
+  const b = fakeModel()
+  await runEngine(jobW('w-pool-a', ['w1', 'w2']), engineW(a), io5())
+  await runEngine(jobW('w-pool-b', ['w3', 'w1']), engineW(b), io5())
+  const fitA = wCalls('W1-')(a.fitCalls)
+  const fitB = wCalls('W1-')(b.fitCalls)
+  assert.equal(fitA.length, 1)
+  assert.equal(fitB.length, 1)
+  assert.deepEqual({ system: fitA[0].system, user: fitA[0].user }, { system: fitB[0].system, user: fitB[0].user })
+})
+
+test('stage 2: the components and summary prompts still carry only the top 5 fragments', async () => {
+  const m = fakeModel()
+  await runEngine(jobW('w-top', ['w1']), engineW(m), io5({ summaryCount: 1 }))
+  const parts = wCalls('W1-')(m.componentsCalls)
+  const sums = wCalls('W1-')(m.summaryCalls)
+  assert.equal(parts.length, 1)
+  assert.equal(sums.length, 1)
+  for (const c of [parts[0], sums[0]]) {
+    for (const t of ['W1-PORT-0', 'W1-PORT-1', 'W1-WORK', 'W1-EDU', 'W1-CRED']) assert.ok(c.user.includes(t), t)
+    for (const t of ['W1-TAGLINE', 'W1-BIO']) assert.ok(!c.user.includes(t), t)
+  }
+  const fit = wCalls('W1-')(m.fitCalls)[0]
+  assert.ok(fit.user.includes('W1-TAGLINE') && fit.user.includes('W1-BIO'))
+})
+
+test('stage 2: the fit record counts the candidates whose evidence was trimmed', async () => {
+  const none = await runEngine(jobW('w-trim-0', ['w1', 'w2']), engineW(fakeModel()), io5())
+  assert.equal(none.record.find((p) => p.phase === 'fit')?.evidenceTrimmed, 0)
+  const m = fakeModel()
+  const one = await runEngine(jobW('w-trim-1', ['w1', 'w3']), engineW(m), io5())
+  assert.equal(one.record.find((p) => p.phase === 'fit')?.evidenceTrimmed, 1)
+  const w3 = wCalls('W3-')(m.fitCalls)[0]
+  assert.ok(w3.user.includes('W3-NEAR') && !w3.user.includes('W3-FAR'))
 })

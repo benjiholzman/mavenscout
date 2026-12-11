@@ -45,6 +45,9 @@ export interface Usage {
   /** On the fit record: candidates not judged because the run was out of time. On the components record:
    *  components calls not made because the run was out of time. Not a call count. */
   skipped?: number
+  /** On the fit record: candidates whose Fit evidence was over the size budget and was trimmed
+   *  (stage2/fit-evidence.ts). Not a call count. */
+  evidenceTrimmed?: number
   /** On the components record: components calls of this run that ended without components (failed or
    *  invalid). Not a call count. */
   componentsMissing?: number

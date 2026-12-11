@@ -19,11 +19,14 @@ import { demoUuid, fixtureStrings, loadHardCases } from '../src/eval/hard-cases'
 import {
   aiRanker,
   baselineCheckLine,
+  bandOf,
   buildCases,
   buildPool,
+  fitSpread,
   manualRanker,
   measureTargets,
   meanReciprocalRank,
+  median,
   summarize,
   normalizeDemoProfile,
   parseBaselineFixed,
@@ -38,7 +41,7 @@ import {
   taxonomyFromIndex,
   tiedPairsTop10,
 } from '../src/eval/compare'
-import type { CompareInputs, RankedRow, Ranker, TorRun, TorSpec } from '../src/eval/compare'
+import type { CaseResult, CompareInputs, RankedRow, Ranker, TargetMeasure, TorRun, TorSpec } from '../src/eval/compare'
 import type { Engine, PhaseRecord, Usage } from '../src/core/types'
 import { toFragments } from '../src/index/fragments'
 import { demoKey, fromDemoSeed } from '../src/index/source'
@@ -843,4 +846,88 @@ test('without records, or in fake mode, the markdown is the existing output with
   assert.equal(fakeWith, renderMarkdown({ ...out.report, ...nothing }, NOW))
   assert.equal(out.markdown, fakeWith)
   assert.ok(!out.markdown.includes('Fit calls'))
+})
+
+// ---- Fit spread ------------------------------------------------------------------------
+
+const fitRow = (id: string, fit: number): RankedRow => ({ profile_id: id, rank: 1, total_score: fit, fit_score: fit })
+const aiMeasure = (handle: string, role: 'expected' | 'decoy', fit: number | null, status: TargetMeasure['status'] = 'ranked'): TargetMeasure => ({
+  handle, role, status, rank: fit === null ? null : 1, total: fit, fit, top5: false, top10: false, passed: false,
+})
+const spreadCase = (id: string, kind: 'tor' | 'hard', ai: TargetMeasure[]): CaseResult => ({
+  case: { id, tor: id, kind, targets: ai.map((m) => ({ handle: m.handle, role: m.role })) },
+  manual: [],
+  ai,
+})
+
+test('bandOf puts a score in the range of RUBRIC_BANDS at its lower bound, fractions included, and median is the middle value', () => {
+  const at = (n: number) => bandOf(n)?.min
+  assert.deepEqual([100, 90, 89, 80, 79, 65, 64, 50, 49, 25, 24, 0].map(at), [90, 90, 80, 80, 65, 65, 50, 50, 25, 25, 0, 0])
+  assert.equal(at(49.5), 25)
+  assert.equal(bandOf(-1), null)
+  assert.equal(median([]), null)
+  assert.equal(median([40, 90, 70]), 70)
+  assert.equal(median([40, 90, 70, 80]), 75)
+})
+
+test('fitSpread counts AI rows per range, lists the Fit of each target with its range, takes the median of the expected and sums the fallbacks', () => {
+  const runs: TorRun[] = [
+    { ...torRun('tor', 'tor-01', rec('fit', { calls: 4, fallbacks: 1 })), ai: { rows: [fitRow('a', 95), fitRow('b', 90), fitRow('c', 72), fitRow('d', 49), fitRow('e', 10)], fallbackIds: [], fit: rec('fit', { calls: 4, fallbacks: 1 }) } },
+    { ...torRun('tor', 'tor-03', rec('fit', { calls: 2, fallbacks: 2 })), ai: { rows: [fitRow('f', 60)], fallbackIds: [], fit: rec('fit', { calls: 2, fallbacks: 2 }) } },
+    { ...torRun('hard', 'tor-01'), ai: { rows: [fitRow('g', 30)], fallbackIds: [] } },
+  ]
+  const cases = [
+    spreadCase('tor-01', 'tor', [aiMeasure('h1', 'expected', 92), aiMeasure('h2', 'expected', 70), aiMeasure('h3', 'decoy', 12)]),
+    spreadCase('tor-03', 'tor', [aiMeasure('h4', 'expected', 50), aiMeasure('h5', 'expected', null, 'filtered')]),
+    spreadCase('hard-1', 'hard', [aiMeasure('x1', 'decoy', 30)]),
+  ]
+  const tor = fitSpread(runs, cases, 'tor')
+  assert.equal(tor.rows, 6)
+  assert.deepEqual(tor.bands.map((b) => [b.min, b.max, b.count]), [[90, 100, 2], [80, 89, 0], [65, 79, 1], [50, 64, 1], [25, 49, 1], [0, 24, 1]])
+  assert.deepEqual(tor.targets.map((t) => [t.caseId, t.handle, t.role, t.status, t.fit]), [
+    ['tor-01', 'h1', 'expected', 'ranked', 92], ['tor-01', 'h2', 'expected', 'ranked', 70], ['tor-01', 'h3', 'decoy', 'ranked', 12],
+    ['tor-03', 'h4', 'expected', 'ranked', 50], ['tor-03', 'h5', 'expected', 'filtered', null],
+  ])
+  assert.equal(tor.medianExpected, 70)
+  assert.equal(tor.fallbacks, 3)
+  const hard = fitSpread(runs, cases, 'hard')
+  assert.equal(hard.rows, 1)
+  assert.equal(hard.medianExpected, null)
+  assert.equal(hard.fallbacks, null)
+  assert.deepEqual(hard.targets.map((t) => t.handle), ['x1'])
+})
+
+test('the report carries the Fit spread of each set, from the AI rows and the targets', async () => {
+  const out = await runCompare(inputs())
+  for (const set of ['tor', 'hard'] as const) {
+    const s = out.report.fitSpread[set]
+    assert.deepEqual(s, fitSpread(out.report.runs, out.report.cases, set))
+    assert.equal(s.rows, out.report.runs.filter((r) => r.set === set).reduce((n, r) => n + r.ai.rows.length, 0))
+    assert.equal(s.bands.reduce((n, b) => n + b.count, 0), s.rows)
+    assert.equal(s.fallbacks, out.report.fitCalls[set]?.fallbacks ?? null)
+  }
+})
+
+test('the Fit spread section is in the fake report, with the fake model note, and in the live report without it', async () => {
+  const out = await runCompare(inputs())
+  assert.match(out.markdown, /\n## Fit spread\n/)
+  assert.ok(out.markdown.includes('come from the fake model'))
+  for (const title of ['### Customer ToR set', '### Loop8 hard set']) assert.ok(out.markdown.includes(title), title)
+  assert.ok(out.markdown.includes('| Range | AI rows |\n'))
+  assert.ok(out.markdown.includes('| Case | Handle | Role | Fit | Range |\n'))
+  assert.match(out.markdown, /Median Fit of the expected handles: [\d.]+\. Fit fallbacks: 0\./)
+  const live = renderMarkdown({ ...out.report, models: 'live' }, NOW)
+  assert.match(live, /\n## Fit spread\n/)
+  assert.ok(!live.includes('come from the fake model'))
+  assert.ok(out.markdown.indexOf('## Per case') < out.markdown.indexOf('## Fit spread'))
+})
+
+test('the Fit spread section holds handles, counts and scores only, never profile or job description text', async () => {
+  const out = await runCompare(inputs())
+  const section = out.markdown.slice(out.markdown.indexOf('## Fit spread'))
+  assert.ok(section.length > 0)
+  assert.ok(!section.includes('SENTINEL'))
+  for (const line of section.split('\n').filter((l) => l.startsWith('|') && !l.startsWith('|---') && !l.includes('Range'))) {
+    assert.match(line, /^\| (\d+ to \d+ \| \d+|[\w-]+ \| [\w-]+ \| (expected|decoy) \| [\w.]+ \| (\d+ to \d+)?) \|$/, line)
+  }
 })

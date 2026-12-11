@@ -1,0 +1,106 @@
+{
+  "gender": "F",
+  "level": "senior",
+  "city": "Nairobi",
+  "country": "Kenya",
+  "languages": [
+    [
+      "English",
+      "fluent"
+    ]
+  ],
+  "work": [
+    "Remote"
+  ],
+  "pt": {
+    "status": "available_now",
+    "from": null,
+    "until": null
+  },
+  "ft": {
+    "status": "available_now",
+    "from": null,
+    "until": null
+  },
+  "updatedAt": "2026-11-01T00:00:00+00:00",
+  "featured": false,
+  "eligibility": null,
+  "accreditations": [],
+  "additional": [],
+  "note": "Fictional test data for Fit probe P5 (polished prose). Not a real person; never part of the customer demo seed.",
+  "handle": "probe-polished-writer",
+  "id": "5f0c1b1e-2a47-4c1d-9a55-0b6e7d1a1001",
+  "name": "Wanjiru Ndegwa",
+  "headline": "Nutrition evaluation lead: household surveys, child growth measurement and quasi-experimental impact studies",
+  "bio": "Wanjiru Ndegwa is an evaluation specialist who has spent nine years measuring what nutrition programmes change for mothers and young children. She has designed and led household surveys with anthropometric measurement, built comparison groups for quasi-experimental impact studies, and written the evaluation reports that programme teams and ministries rely on to decide what to scale.",
+  "tiers": {
+    "core": [
+      "Nutrition",
+      "Impact Evaluation"
+    ],
+    "strong": [
+      "Survey Design"
+    ],
+    "working": []
+  },
+  "history": [
+    {
+      "role": "Senior Evaluation Specialist",
+      "organization": "Lakeview Evaluation Group (fictional)",
+      "start_year": 2017,
+      "end_year": null,
+      "logo_url": null,
+      "description": "Leads the design, fieldwork and analysis of nutrition programme evaluations, from survey sampling to the final report."
+    }
+  ],
+  "education": [
+    {
+      "institution": "Rift Valley Institute of Public Health (fictional)",
+      "degree_or_course": "MSc Public Health Nutrition",
+      "start_year": 2013,
+      "end_year": 2015,
+      "logo_url": null
+    }
+  ],
+  "portfolio": [
+    {
+      "name": "Endline Evaluation of a Child Nutrition Programme",
+      "org": "Lakeview Evaluation Group (fictional)",
+      "years": [
+        2021,
+        2023
+      ],
+      "role": "Evaluation Lead",
+      "desc": "Led a quasi-experimental endline evaluation of a community nutrition programme, matching programme and comparison districts and measuring change in stunting and wasting among children under five.",
+      "results": "The final report showed a significant fall in stunting in programme districts and shaped the next funding phase.",
+      "images": [],
+      "links": []
+    },
+    {
+      "name": "Household Anthropometric Survey",
+      "org": "Lakeview Evaluation Group (fictional)",
+      "years": [
+        2019,
+        2020
+      ],
+      "role": "Survey Lead",
+      "desc": "Designed the sampling frame and measurement protocols for a household survey of 4,000 children, trained forty enumerators and ran the quality checks on height and weight data.",
+      "results": "The survey met its data quality targets and was reused as the baseline for later studies.",
+      "images": [],
+      "links": []
+    },
+    {
+      "name": "Evaluation Report Series",
+      "org": "Lakeview Evaluation Group (fictional)",
+      "years": [
+        2017,
+        2018
+      ],
+      "role": "Analyst",
+      "desc": "Analysed programme monitoring data and wrote a series of evaluation reports and policy briefs for county health departments.",
+      "results": "Two county departments changed their feeding programmes after the briefs.",
+      "images": [],
+      "links": []
+    }
+  ]
+}
