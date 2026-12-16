@@ -284,6 +284,7 @@ resource "aws_lambda_function" "api" {
       ENGINE_VARIANT = "A"
       },
       var.fit_model != "" ? { FIT_MODEL = var.fit_model } : {},
+      var.fit_version != "" ? { FIT_VERSION = var.fit_version } : {},
       var.text_model != "" ? { TEXT_MODEL = var.text_model } : {},
       var.embed_model != "" ? { EMBED_MODEL = var.embed_model } : {},
     )

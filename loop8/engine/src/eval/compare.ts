@@ -44,6 +44,7 @@ import { loadIndexArtifact } from '../search/artifact'
 import type { IndexArtifact, IndexFragment } from '../search/artifact'
 import type { EmbedText } from '../search/cosine'
 import type { QueryExclusions } from '../search/query'
+import { RUBRIC_BANDS } from '../stage2/fit'
 import { demoUuid, toCandidateInput } from './hard-cases'
 import type { HardFixture, HardProfile } from './hard-cases'
 
@@ -554,6 +555,22 @@ export interface CompareReport {
   /** The AI side's fit and components phase records summed per set; null when no run of the set has one. */
   fitCalls: { tor: PhaseTotals | null; hard: PhaseTotals | null }
   componentsCalls: { tor: PhaseTotals | null; hard: PhaseTotals | null }
+  /** The spread of the AI side's Fit scores per set. */
+  fitSpread: { tor: FitSpread; hard: FitSpread }
+}
+
+/** The Fit scores of one set's AI runs against the ranges of the Fit prompt. Counts and scores only. */
+export interface FitSpread {
+  /** AI result rows of the set's runs. A row the Fit call did not judge carries a similarity estimate. */
+  rows: number
+  /** Rows per range of RUBRIC_BANDS, the highest range first. */
+  bands: { min: number; max: number; count: number }[]
+  /** The Fit of each expected handle and each decoy, per case, on the AI side. Null when not ranked. */
+  targets: { caseId: string; handle: string; role: Role; status: TargetStatus; fit: number | null }[]
+  /** Median Fit of the expected handles that were ranked, null when none was. */
+  medianExpected: number | null
+  /** Fit fallbacks summed from the fit records of the set, null when no run of the set has a record. */
+  fallbacks: number | null
 }
 
 /** The engine phases whose call records the report sums. */
@@ -653,6 +670,34 @@ export function phaseTotals(runs: TorRun[], set: CompareCase['kind'], phase: Cal
     componentsMissing: sum('componentsMissing'),
     componentMismatch: sum('componentMismatch'),
   }
+}
+
+/** The range of RUBRIC_BANDS a Fit score falls in: the highest range whose lower bound it reaches.
+ *  A score with a fraction (an estimate) stays in the range below the next bound. Null below 0. */
+export function bandOf(fit: number): { min: number; max: number } | null {
+  const b = [...RUBRIC_BANDS].sort((x, y) => y.min - x.min).find((x) => fit >= x.min)
+  return b ? { min: b.min, max: b.max } : null
+}
+
+export function median(values: number[]): number | null {
+  if (values.length === 0) return null
+  const s = [...values].sort((x, y) => x - y)
+  const mid = Math.floor(s.length / 2)
+  return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2
+}
+
+/** The Fit spread of one set: the AI rows per range, the Fit of every target, the median Fit of the
+ *  expected handles and the Fit fallbacks of the fit records. */
+export function fitSpread(runs: TorRun[], cases: CaseResult[], set: CompareCase['kind']): FitSpread {
+  const rows = runs.filter((r) => r.set === set).flatMap((r) => r.ai.rows)
+  const bands = [...RUBRIC_BANDS]
+    .sort((x, y) => y.min - x.min)
+    .map((b) => ({ min: b.min, max: b.max, count: rows.filter((r) => bandOf(r.fit_score)?.min === b.min).length }))
+  const targets = cases
+    .filter((c) => c.case.kind === set)
+    .flatMap((c) => c.case.targets.map((t, i) => ({ caseId: c.case.id, handle: t.handle, role: t.role, status: c.ai[i].status, fit: c.ai[i].fit })))
+  const expected = targets.flatMap((t) => (t.role === 'expected' && t.fit !== null ? [t.fit] : []))
+  return { rows: rows.length, bands, targets, medianExpected: median(expected), fallbacks: phaseTotals(runs, set, 'fit')?.fallbacks ?? null }
 }
 
 // ---- the baseline check ---------------------------------------------------------------
@@ -837,6 +882,7 @@ export async function runCompare(inputs: CompareInputs): Promise<{ markdown: str
     summary,
     fitCalls: { tor: phaseTotals(runs, 'tor', 'fit'), hard: phaseTotals(runs, 'hard', 'fit') },
     componentsCalls: { tor: phaseTotals(runs, 'tor', 'components'), hard: phaseTotals(runs, 'hard', 'components') },
+    fitSpread: { tor: fitSpread(runs, results, 'tor'), hard: fitSpread(runs, results, 'hard') },
   }
   return { markdown: renderMarkdown(report, inputs.now), report }
 }
@@ -922,8 +968,48 @@ export function renderMarkdown(r: CompareReport, now: Date): string {
       out.push(`| ${c.case.id} | ${t.handle} | ${t.role} | ${at(mm)} | ${scores(mm)} | ${at(aa)} | ${scores(aa)} | ${yes(mm.passed)} | ${yes(aa.passed)} |`)
     })
   }
-  out.push('', ...callSections(r))
+  out.push('', ...fitSpreadSection(r), ...callSections(r))
   return out.join('\n')
+}
+
+const rangeOf = (fit: number | null): string => {
+  const b = fit === null ? null : bandOf(fit)
+  return b ? `${b.min} to ${b.max}` : ''
+}
+const oneDecimal = (n: number): string => String(Math.round(n * 10) / 10)
+
+/** The Fit spread section: per set, the AI rows per range of the Fit prompt, the median Fit of the
+ *  expected handles, the Fit fallbacks and the Fit of every target. Counts, handles and scores only. */
+function fitSpreadSection(r: CompareReport): string[] {
+  const fake = r.models === 'fake'
+  const out = [
+    '## Fit spread',
+    '',
+    'The Fit of the AI side per set, against the fixed ranges of the Fit prompt. A result row the Fit call did not judge ' +
+      '(a candidate outside the shortlist or past the Fit cap, or a call that failed) carries a similarity estimate, so the counts ' +
+      'cover every ranked row. The Fit of a target is its fit_score on its ToR run.',
+    '',
+  ]
+  if (fake) out.push('The scores of this run come from the fake model, a hash of the prompt. They show the plumbing, not the spread of the real assessment.', '')
+  for (const [k, title] of [['tor', 'Customer ToR set'], ['hard', 'Loop8 hard set']] as const) {
+    const s = r.fitSpread[k]
+    out.push(
+      `### ${title}`,
+      '',
+      `AI result rows: ${s.rows}. Median Fit of the expected handles: ${s.medianExpected === null ? 'none ranked' : oneDecimal(s.medianExpected)}. ` +
+        `Fit fallbacks: ${s.fallbacks === null ? 'not recorded' : s.fallbacks}.`,
+      '',
+      '| Range | AI rows |',
+      '|---|---|',
+      ...s.bands.map((b) => `| ${b.min} to ${b.max} | ${b.count} |`),
+      '',
+      '| Case | Handle | Role | Fit | Range |',
+      '|---|---|---|---|---|',
+      ...s.targets.map((t) => `| ${t.caseId} | ${t.handle} | ${t.role} | ${t.fit === null ? t.status : t.fit} | ${rangeOf(t.fit)} |`),
+      '',
+    )
+  }
+  return out
 }
 
 /** The Fit calls and Components calls sections. Hidden in fake mode, where the fake model reports no

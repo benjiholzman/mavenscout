@@ -23,7 +23,7 @@ This file governs all of Loop8's work in this repository. It is loaded from the 
 2. The UI touches the engine only through those two functions. Keep it that way.
 3. Values in `src/lib/matching/config.ts` need customer sign-off. Propose them from our own baseline runs.
 4. "Ask first" rules, never changed without the customer agreeing: the additive score structure (Fit plus a preference share), Must haves filter before scoring, extraction never sets a Must have, membership never affects rank, employers are never prefilled.
-5. Fit judges capability only. Never score location, language level, availability, career level, work arrangement or employer names in Fit. Never feed video or audio transcripts into Fit. Judge relevance, not the volume of portfolio items. A candidate's score must not depend on the rest of the pool.
+5. Fit judges capability only. Never score location, language level, availability, total career length or the career level field, work arrangement or employer names; the level and scale of relevant roles shown in the evidence may count. Never feed video or audio transcripts into Fit. Judge relevance, not the volume of portfolio items. A candidate's score must not depend on the rest of the pool.
 
 ## 4. Measure, do not argue
 

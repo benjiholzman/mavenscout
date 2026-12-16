@@ -8,11 +8,11 @@ import { searchPool } from '../search/cosine'
 import type { Candidate, EmbedText } from '../search/cosine'
 import { buildQueryText, exclusionsFromRequirements, mergeExclusions } from '../search/query'
 import type { QueryExclusions } from '../search/query'
-import { loadSettings } from '../core/settings'
+import { fitVersionOf, loadSettings } from '../core/settings'
 import type { Extraction, ScoringData } from '../data/supabase'
 import type { TextModel } from '../models/text-model'
 import { COMPONENTS_PROMPT_VERSION } from '../stage2/components'
-import { FIT_PROMPT_VERSION } from '../stage2/fit'
+import { fitPromptVersion } from '../stage2/fit'
 import { SUMMARY_PROMPT_VERSION } from '../stage2/summary'
 import { runStage2 } from '../stage2/run-stage2'
 import type { Stage2Item, Stage2Options } from '../stage2/run-stage2'
@@ -112,16 +112,18 @@ export function createSemanticEngine(opts: SemanticEngineOptions): Engine {
   const defaults = loadSettings({})
   // The fit and text ids of the job that ran last, which the worker reads after rank. The embed id is
   // the artifact's, which rank checks against the id the embedder calls when embedModelId is given.
-  let used = { fit: opts.fitModelId ?? defaults.fitModel, text: opts.textModelId ?? defaults.textModel }
+  let used = { fit: opts.fitModelId ?? defaults.fitModel, text: opts.textModelId ?? defaults.textModel, fitVersion: fitVersionOf(defaults.fitVersion) }
   return {
     get modelIds(): Record<string, string> {
       return textModel
         ? { embed: artifact.modelVersion, fit: used.fit, text: used.text, index: artifact.indexVersion }
         : { embed: artifact.modelVersion, fit: 'similarity-estimate', index: artifact.indexVersion }
     },
-    promptVersion: textModel ? `${FIT_PROMPT_VERSION}+${COMPONENTS_PROMPT_VERSION}+${SUMMARY_PROMPT_VERSION}` : 'none',
+    get promptVersion(): string {
+      return textModel ? `${fitPromptVersion(used.fitVersion)}+${COMPONENTS_PROMPT_VERSION}+${SUMMARY_PROMPT_VERSION}` : 'none'
+    },
     async rank(job: RankJob, ctx: EngineContext): Promise<void> {
-      used = { fit: ctx.settings.fitModel, text: ctx.settings.textModel }
+      used = { fit: ctx.settings.fitModel, text: ctx.settings.textModel, fitVersion: fitVersionOf(ctx.settings.fitVersion) }
       if (!job.jdText || job.jdText.trim() === '') throw new TerminalError('jd_text_required')
       if (opts.embedModelId !== undefined && opts.embedModelId !== artifact.modelVersion) {
         throw new TerminalError('embedding_model_mismatch')

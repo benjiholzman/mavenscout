@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { componentsCountOf, DEFAULT_COMPONENTS_COUNT, DEFAULT_FIT_CAP, loadSettings } from '../src/core/settings'
+import { componentsCountOf, DEFAULT_COMPONENTS_COUNT, DEFAULT_FIT_CAP, fitVersionOf, loadSettings } from '../src/core/settings'
 
 test('defaults are variant A on Luna', () => {
   const s = loadSettings({})
-  assert.deepEqual(s, { variant: 'A', fitModel: 'us.openai.gpt-6-luna', textModel: 'us.openai.gpt-6-luna', extractModel: 'us.openai.gpt-6-sol', embedModel: 'amazon.titan-embed-text-v2:0', summaryCount: 5, parallelCalls: 16, threshold: null, promptVersion: 'v0', fitCap: 200, componentsCount: 20 })
+  assert.deepEqual(s, { variant: 'A', fitModel: 'us.openai.gpt-6-luna', textModel: 'us.openai.gpt-6-luna', extractModel: 'us.openai.gpt-6-sol', embedModel: 'amazon.titan-embed-text-v2:0', summaryCount: 5, parallelCalls: 16, threshold: null, promptVersion: 'v0', fitCap: 200, componentsCount: 20, fitVersion: 'v2' })
 })
 test('the Fit cap default is 200, equal to the stage 1 cap', () => {
   assert.equal(DEFAULT_FIT_CAP, 200)
@@ -23,6 +23,19 @@ test('THRESHOLD must be between 0 and 1', () => {
   assert.throws(() => loadSettings({ THRESHOLD: '1.5' }), /Invalid setting THRESHOLD/)
   assert.equal(loadSettings({ THRESHOLD: '1' }).threshold, 1)
   assert.equal(loadSettings({ THRESHOLD: '0' }).threshold, 0)
+})
+test('FIT_VERSION defaults to v2, accepts v2 and v3 and rejects anything else', () => {
+  assert.equal(loadSettings({}).fitVersion, 'v2')
+  assert.equal(loadSettings({ FIT_VERSION: '' }).fitVersion, 'v2')
+  assert.equal(loadSettings({ FIT_VERSION: 'v2' }).fitVersion, 'v2')
+  assert.equal(loadSettings({ FIT_VERSION: 'v3' }).fitVersion, 'v3')
+  assert.throws(() => loadSettings({ FIT_VERSION: 'v4' }), /Invalid setting FIT_VERSION/)
+  assert.throws(() => loadSettings({ FIT_VERSION: 'V3' }), /Invalid setting FIT_VERSION/)
+})
+test('the Fit version of a job saved before the setting existed is the default', () => {
+  assert.equal(fitVersionOf(undefined), 'v2')
+  assert.equal(fitVersionOf('v3'), 'v3')
+  assert.equal(fitVersionOf('nonsense'), 'v2')
 })
 test('FIT_CAP is parsed and validated', () => {
   assert.equal(loadSettings({ FIT_CAP: '7' }).fitCap, 7)

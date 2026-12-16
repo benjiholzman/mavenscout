@@ -162,6 +162,17 @@ variable "text_model" {
   default     = ""
 }
 
+variable "fit_version" {
+  description = "Value of FIT_VERSION that the API gives to jobs: v2 is the earlier Fit on the top fragments, v3 is the Fit of the fixed ranges on the whole profile. Empty leaves it out, which runs v2. v3 is switched on only after the customer approves the ranges"
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = contains(["", "v2", "v3"], var.fit_version)
+    error_message = "fit_version must be empty, v2 or v3."
+  }
+}
+
 variable "embed_model" {
   description = "Model id the API gives to jobs for embeddings. Empty keeps the engine default"
   type        = string

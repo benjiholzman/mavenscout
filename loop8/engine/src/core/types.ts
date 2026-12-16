@@ -2,6 +2,10 @@ import type { FitComponents, JdMatchResult, Requirement } from '../../../../src/
 
 export type { FitComponents, JdMatchResult, Requirement }
 
+/** Which Fit the engine runs: v2 is the earlier prompt on the top fragments, v3 is the fixed ranges on the
+ *  whole profile. */
+export type FitVersion = 'v2' | 'v3'
+
 export type JobState = 'QUEUED' | 'RUNNING' | 'DONE' | 'PARTIAL' | 'FAILED'
 
 export interface Settings {
@@ -19,6 +23,9 @@ export interface Settings {
   /** How many of the top candidates by rank with a Fit call in the run get the components call; 0 turns
    *  it off. Optional because a job stored before the setting existed carries no value; the default applies. */
   componentsCount?: number
+  /** Which Fit runs. Optional because a job stored before the setting existed carries no value; the
+   *  default applies. */
+  fitVersion?: FitVersion
 }
 
 export interface RankJob {
@@ -45,6 +52,9 @@ export interface Usage {
   /** On the fit record: candidates not judged because the run was out of time. On the components record:
    *  components calls not made because the run was out of time. Not a call count. */
   skipped?: number
+  /** On the fit record: candidates whose Fit evidence was over the size budget and was trimmed
+   *  (stage2/fit-evidence.ts). Not a call count. */
+  evidenceTrimmed?: number
   /** On the components record: components calls of this run that ended without components (failed or
    *  invalid). Not a call count. */
   componentsMissing?: number

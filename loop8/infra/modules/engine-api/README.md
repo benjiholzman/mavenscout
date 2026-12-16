@@ -19,7 +19,7 @@ The extract role has three statements, or four when `extract_secret_arns` is not
 
 ## Settings
 
-`fit_model`, `text_model` and `embed_model` become the environment of the api, which gives them to every job. `supabase_secret_id` and `index_artifact_key` become the environment of the worker, and `anthropic_secret_id` becomes `ANTHROPIC_SECRET_ID` on the worker and on the extract Lambda, never on the api. An empty value leaves the variable out. `engine_mode` (empty, `stub` or `semantic`) becomes `ENGINE` on the worker and never on the api. Empty leaves `ENGINE` out, so the worker runs the stub. With `semantic` every job calls Titan V2 and the Fit and text models, and the worker needs the index key and the Supabase secret.
+`fit_model`, `fit_version`, `text_model` and `embed_model` become the environment of the api, which gives them to every job. `fit_version` (empty, `v2` or `v3`) becomes `FIT_VERSION`; the worker reads it from the job, so it never gets the variable. `supabase_secret_id` and `index_artifact_key` become the environment of the worker, and `anthropic_secret_id` becomes `ANTHROPIC_SECRET_ID` on the worker and on the extract Lambda, never on the api. An empty value leaves the variable out. `engine_mode` (empty, `stub` or `semantic`) becomes `ENGINE` on the worker and never on the api. Empty leaves `ENGINE` out, so the worker runs the stub. With `semantic` every job calls Titan V2 and the Fit and text models, and the worker needs the index key and the Supabase secret.
 
 ## Alarms
 

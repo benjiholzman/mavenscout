@@ -63,7 +63,7 @@ The original three mode plan (filter, then preferences, then AI) does not scale 
 1. **Must haves filter first** (app side, unchanged). Failing candidates are never scored.
 2. **Read the JD once.** `extractRequirements` runs one language model call (the text model setting). The output is stored with the JD. Until the customer confirms in writing that the AI may suggest Important and Must have priorities shown before the run, the model never sets a Must have.
 3. **Stage 1, search by meaning.** Embeddings (Titan Text Embeddings V2) of profile fragments are stored in a vector database (OpenSearch Serverless, chosen on 2026-11-13). Indexing is a script run by hand in the POC. A candidate passes by an absolute similarity threshold, not by rank, with a hard cap of 200. Transcripts are never indexed.
-4. **Stage 2, Fit per candidate.** The Fit model setting judges Fit (0 to 100) from the top 5 fragments of each candidate, with component scores. Candidates below the threshold get a capped, flagged estimated Fit from their similarity.
+4. **Stage 2, Fit per candidate.** The Fit model setting judges Fit (0 to 100) from the whole profile of each candidate (every fragment, labelled, trimmed only above a size budget), with component scores. Candidates below the threshold get a capped, flagged estimated Fit from their similarity.
 5. **Total and narrative.** The existing scoring code computes the total and band. Summaries (40 to 60 words, the text model setting) are written last: 3 by default, the next 5 on demand, or none, with the existing template as fallback.
 6. **Asynchronous jobs.** API Gateway returns a job id, an SQS queue feeds a worker Lambda, state lives in DynamoDB and results in S3, so no request is held open and retries are safe. A repeated search with the same inputs returns the stored result at no cost (design intent, not built).
 
@@ -170,6 +170,10 @@ To build the proof of concept of the ranking engine behind `extractRequirements`
 7. Add the text model calls for extraction and summaries, and measure variants B, C and D.
 8. Add the monthly counter per hiring manager if time allows.
 9. Validation, handoff documents per phase, and the demo (P4).
+
+## Decision of 2026-12-10: ranking decisions from the customer
+
+Benji sent the ranking decisions of December 2026. Fit is one holistic score from 0 to 100, the job description assessment, never built from sub scores and never shown as parts. It is judged against a fixed rubric of six anchored ranges, and it reads the whole profile of each candidate. The components call and the regional guard stay as they are. The rubric document for the customer is `loop8/docs/client-proposal/fit-rubric.md` (draft, pending Benji's approval). The prompt is `fit-v3`, and `loop8/CLAUDE.md` section 3.5 was reworded for the level and scale of relevant roles.
 
 ## Decision rights (from the brief)
 
