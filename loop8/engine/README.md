@@ -45,6 +45,10 @@ Read the live numbers with these two facts in mind:
 1. The live artifact is built by `scripts/build-index.ts`, which drops the history entries written as tuples (and tuple education and accreditation entries). Seven demo profiles have tuple history, so for those seven the AI side sees less text than the manual side does (the fake mode index is built from the normalized profiles and does not have this gap).
 2. In live and fake mode the AI side asks Fit for the first `FIT_CAP` shortlisted candidates in similarity order (200 by default, the same as the stage 1 cap, so it normally does not bind). If the shortlist is longer, the rest keep a capped similarity estimate, and the job records and logs `fit_cap_hit` with the cap and the number of candidates beyond it.
 
+## Fit version switch (FIT_VERSION)
+
+The setting `FIT_VERSION` chooses which Fit runs. `v2` is the earlier prompt (`fit-v2`) on the top fragments of each candidate, and it is the default. `v3` is the prompt of the fixed ranges on the whole profile (`fit-v3`, next section). The API reads the value and stores it in each job, so the worker runs the version the job was created with, and a job saved before the setting existed runs `v2`. Any other value fails when the settings load. The prompt version written to the job record follows the version that ran. In the hosted environment the value comes from the Terraform variable `engine_fit_version`, which stays `v2` until the customer approves the six ranges. To measure `v3` locally, run for example `FIT_VERSION=v3 npm run compare`. `npm run fit-probes` always uses `v3`.
+
 ## Fit (prompt fit-v3)
 
 Fit gives one score from 0 to 100 per candidate for one job description (`src/stage2/fit.ts`, `FIT_PROMPT_VERSION` `fit-v3`). It is never built from sub scores. The customer rubric, with the measured spread, is `loop8/docs/client-proposal/fit-rubric.md`.

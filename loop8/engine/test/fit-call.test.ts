@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { FIT_PROMPT_VERSION, RUBRIC_BANDS, buildFitPrompt, parseFitOutput, judgeFit } from '../src/stage2/fit'
+import { FIT_PROMPT_VERSION, FIT_PROMPT_VERSION_V2, RUBRIC_BANDS, buildFitPrompt, fitPromptVersion, parseFitOutput, judgeFit } from '../src/stage2/fit'
 import type { TextModel, TextResponse } from '../src/models/text-model'
 import { readFileSync } from 'node:fs'
 
@@ -20,6 +20,28 @@ const noSleep = async () => {}
 const full = () => 1
 
 test('prompt version', () => assert.equal(FIT_PROMPT_VERSION, 'fit-v3'))
+
+test('prompt version of each Fit version', () => {
+  assert.equal(FIT_PROMPT_VERSION_V2, 'fit-v2')
+  assert.equal(fitPromptVersion('v2'), 'fit-v2')
+  assert.equal(fitPromptVersion('v3'), 'fit-v3')
+})
+
+test('v2 builds the earlier prompt with no ranges, and v3 is the default', () => {
+  const v2 = buildFitPrompt(input, 'v2')
+  assert.ok(v2.system.includes('where 0 means no relevant capability'))
+  assert.ok(!v2.system.includes('90 to 100'))
+  assert.equal(v2.user, buildFitPrompt(input).user)
+  assert.ok(buildFitPrompt(input).system.includes('90 to 100'))
+  assert.deepEqual(buildFitPrompt(input), buildFitPrompt(input, 'v3'))
+})
+
+test('judgeFit sends the v2 prompt when asked for version v2', async () => {
+  const seen: any[] = []
+  const model: TextModel = async (r) => { seen.push(r); return good() }
+  await judgeFit(model, 'm', input, { sleep: noSleep, version: 'v2' })
+  assert.equal(seen[0].system, buildFitPrompt(input, 'v2').system)
+})
 
 test('prompt includes the query, labels, types and texts', () => {
   const p = buildFitPrompt(input)

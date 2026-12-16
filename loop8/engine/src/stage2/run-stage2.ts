@@ -27,7 +27,7 @@ import { scoreBreakdown } from '../../../../src/lib/matching/display'
 import type { CandidateInput } from '../../../../src/lib/matching/fit'
 import { TerminalError } from '../core/errors'
 import { rankResults } from '../core/run'
-import { componentsCountOf, DEFAULT_FIT_CAP } from '../core/settings'
+import { componentsCountOf, DEFAULT_FIT_CAP, fitVersionOf } from '../core/settings'
 import type { EngineContext, FitComponents, JdMatchResult, Requirement } from '../core/types'
 import type { ScoringData } from '../data/supabase'
 import type { TextModel } from '../models/text-model'
@@ -210,6 +210,7 @@ interface Scored {
 export async function runStage2(items: Stage2Item[], ctx: EngineContext, o: Stage2Options): Promise<void> {
   const { settings } = ctx
   const cap = fitCapOf(settings.fitCap)
+  const fitVersion = fitVersionOf(settings.fitVersion)
   const beyondCap = items.filter((i) => i.shortlisted).length - cap
   if (beyondCap > 0) {
     ctx.record('fit_cap_hit', { durationMs: 0, beyondCap })
@@ -257,15 +258,13 @@ export async function runStage2(items: Stage2Item[], ctx: EngineContext, o: Stag
       skipped.add(id)
       return
     }
-    // Fit reads the whole profile; the components call keeps the top fragments.
-    const evidence = fitEvidence(item.candidate.fragments)
+    // Fit v3 reads the whole profile and v2 the top fragments; the components call always keeps the top fragments.
+    const topFragments = item.candidate.topFragments.map(({ fragment: f }) => ({ fragmentId: f.fragmentId, type: f.type, text: f.text }))
+    const evidence = fitVersion === 'v3' ? fitEvidence(item.candidate.fragments) : { fragments: topFragments, trimmed: 0 }
     const input: FitInput = { jdQuery: o.jdQuery, fragments: evidence.fragments }
-    const partsInput: FitInput = {
-      jdQuery: o.jdQuery,
-      fragments: item.candidate.topFragments.map(({ fragment: f }) => ({ fragmentId: f.fragmentId, type: f.type, text: f.text })),
-    }
+    const partsInput: FitInput = { jdQuery: o.jdQuery, fragments: topFragments }
     try {
-      const out = await judgeFit(fitModel, settings.fitModel, input, o.callOptions)
+      const out = await judgeFit(fitModel, settings.fitModel, input, { ...o.callOptions, version: fitVersion })
       fits.set(id, { fit: out.fit, reason: out.reason, partsInput })
       fitUsage.tokensIn += out.inputTokens
       fitUsage.tokensOut += out.outputTokens

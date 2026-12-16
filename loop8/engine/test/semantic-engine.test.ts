@@ -11,7 +11,7 @@ import { DEFAULT_LIMITS } from '../src/shared/limits'
 import type { JdMatchResult, PhaseRecord, RankJob } from '../src/core/types'
 import { scoreCandidate } from '../src/scoring/score'
 import { COMPONENTS_PROMPT_VERSION } from '../src/stage2/components'
-import { buildFitPrompt, FIT_PROMPT_VERSION } from '../src/stage2/fit'
+import { buildFitPrompt, FIT_PROMPT_VERSION_V2 } from '../src/stage2/fit'
 import { SUMMARY_PROMPT_VERSION } from '../src/stage2/summary'
 import { buildExpertiseIndex } from '../../../src/lib/expertise'
 import { buildOrgIndex } from '../../../src/lib/organizations'
@@ -354,8 +354,8 @@ test('stage 2: modelIds carry fit and text model ids, promptVersion combines the
   const m = fakeModel()
   const e = stage2(m, { fitModelId: 'fit-x', textModelId: 'text-y' })
   assert.deepEqual(e.modelIds, { embed: 'fake-embed-1', fit: 'fit-x', text: 'text-y', index: 'idx-1' })
-  assert.equal(e.promptVersion, `${FIT_PROMPT_VERSION}+${COMPONENTS_PROMPT_VERSION}+${SUMMARY_PROMPT_VERSION}`)
-  assert.equal(e.promptVersion, 'fit-v3+components-v3+summary-v2')
+  assert.equal(e.promptVersion, `${FIT_PROMPT_VERSION_V2}+${COMPONENTS_PROMPT_VERSION}+${SUMMARY_PROMPT_VERSION}`)
+  assert.equal(e.promptVersion, 'fit-v2+components-v3+summary-v2')
   const d = stage2(m)
   assert.equal(d.modelIds.fit, loadSettings({}).fitModel)
   assert.equal(d.modelIds.text, loadSettings({}).textModel)
@@ -1335,7 +1335,7 @@ const textsOf = (all: { text: string }[]) => all.map((f) => f.text)
 
 test('stage 2: the Fit prompt of a candidate holds every fragment of the profile in the profile order, and none of another candidate', async () => {
   const m = fakeModel()
-  await runEngine(jobW('w-all', ['w1', 'w2']), engineW(m), io5())
+  await runEngine(jobW('w-all', ['w1', 'w2']), engineW(m), io5({ fitVersion: 'v3' }))
   const w1 = wCalls('W1-')(m.fitCalls)
   assert.equal(w1.length, 1)
   const evidence = JSON.parse((w1[0].user.match(/<evidence>\n([\s\S]*)\n<\/evidence>/) as RegExpMatchArray)[1])
@@ -1361,7 +1361,7 @@ test('stage 2: the Fit prompt of a candidate is byte identical when the same job
 
 test('stage 2: the components and summary prompts still carry only the top 5 fragments', async () => {
   const m = fakeModel()
-  await runEngine(jobW('w-top', ['w1']), engineW(m), io5({ summaryCount: 1 }))
+  await runEngine(jobW('w-top', ['w1']), engineW(m), io5({ summaryCount: 1, fitVersion: 'v3' }))
   const parts = wCalls('W1-')(m.componentsCalls)
   const sums = wCalls('W1-')(m.summaryCalls)
   assert.equal(parts.length, 1)
@@ -1375,11 +1375,31 @@ test('stage 2: the components and summary prompts still carry only the top 5 fra
 })
 
 test('stage 2: the fit record counts the candidates whose evidence was trimmed', async () => {
-  const none = await runEngine(jobW('w-trim-0', ['w1', 'w2']), engineW(fakeModel()), io5())
+  const none = await runEngine(jobW('w-trim-0', ['w1', 'w2']), engineW(fakeModel()), io5({ fitVersion: 'v3' }))
   assert.equal(none.record.find((p) => p.phase === 'fit')?.evidenceTrimmed, 0)
   const m = fakeModel()
-  const one = await runEngine(jobW('w-trim-1', ['w1', 'w3']), engineW(m), io5())
+  const one = await runEngine(jobW('w-trim-1', ['w1', 'w3']), engineW(m), io5({ fitVersion: 'v3' }))
   assert.equal(one.record.find((p) => p.phase === 'fit')?.evidenceTrimmed, 1)
   const w3 = wCalls('W3-')(m.fitCalls)[0]
   assert.ok(w3.user.includes('W3-NEAR') && !w3.user.includes('W3-FAR'))
+})
+
+test('stage 2: with the default Fit version the Fit prompt is the earlier one and carries only the top fragments', async () => {
+  const m = fakeModel()
+  const e = engineW(m)
+  await runEngine(jobW('w-v2', ['w1']), e, io5())
+  const fit = wCalls('W1-')(m.fitCalls)[0]
+  assert.ok(fit.system.includes('where 0 means no relevant capability'))
+  for (const t of ['W1-PORT-0', 'W1-WORK']) assert.ok(fit.user.includes(t), t)
+  for (const t of ['W1-TAGLINE', 'W1-BIO']) assert.ok(!fit.user.includes(t), t)
+  assert.ok(e.promptVersion.startsWith('fit-v2+'))
+})
+
+test('stage 2: with Fit version v3 the prompt is the fixed ranges one and the prompt version says so', async () => {
+  const m = fakeModel()
+  const e = engineW(m)
+  await runEngine(jobW('w-v3', ['w1']), e, io5({ fitVersion: 'v3' }))
+  const fit = wCalls('W1-')(m.fitCalls)[0]
+  assert.ok(fit.system.includes('90 to 100'))
+  assert.ok(e.promptVersion.startsWith('fit-v3+'))
 })

@@ -1,6 +1,13 @@
-import type { Settings } from './types'
+import type { FitVersion, Settings } from './types'
 
 export const DEFAULT_FIT_CAP = 200
+/** The Fit the engine runs when FIT_VERSION is not set. v3 is switched on only after the customer approves the ranges. */
+export const DEFAULT_FIT_VERSION: FitVersion = 'v2'
+
+/** The Fit version of saved settings. A job saved before fitVersion existed carries none, and any other
+ *  value is ignored: the default applies in both cases. */
+export const fitVersionOf = (value: unknown): FitVersion => (value === 'v2' || value === 'v3' ? value : DEFAULT_FIT_VERSION)
+
 /** How many of the top judged candidates get the components call. 0 turns it off. */
 export const DEFAULT_COMPONENTS_COUNT = 20
 
@@ -15,6 +22,13 @@ function int(env: Record<string, string | undefined>, key: string, fallback: num
   const n = Number(raw)
   if (!Number.isInteger(n) || n < 0) throw new Error(`Invalid setting ${key}`)
   return n
+}
+
+function fitVersion(env: Record<string, string | undefined>): FitVersion {
+  const raw = env.FIT_VERSION
+  if (raw === undefined || raw === '') return DEFAULT_FIT_VERSION
+  if (raw === 'v2' || raw === 'v3') return raw
+  throw new Error('Invalid setting FIT_VERSION')
 }
 
 function threshold(env: Record<string, string | undefined>): number | null {
@@ -41,5 +55,6 @@ export function loadSettings(env: Record<string, string | undefined>): Settings 
     promptVersion: str('PROMPT_VERSION', 'v0'),
     fitCap: int(env, 'FIT_CAP', DEFAULT_FIT_CAP),
     componentsCount: int(env, 'COMPONENTS_COUNT', DEFAULT_COMPONENTS_COUNT),
+    fitVersion: fitVersion(env),
   }
 }
