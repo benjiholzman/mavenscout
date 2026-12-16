@@ -172,9 +172,37 @@ run "engine_stays_on_the_stub_and_settings_are_optional" {
   }
 
   assert {
-    condition     = !contains(keys(aws_lambda_function.api.environment[0].variables), "FIT_MODEL")
+    condition     = !contains(keys(aws_lambda_function.api.environment[0].variables), "FIT_MODEL") && !contains(keys(aws_lambda_function.api.environment[0].variables), "FIT_VERSION")
     error_message = "With no model settings the api keeps the engine defaults"
   }
+}
+
+run "fit_version_reaches_the_api_only" {
+  command = plan
+
+  variables {
+    fit_version = "v3"
+  }
+
+  assert {
+    condition     = aws_lambda_function.api.environment[0].variables["FIT_VERSION"] == "v3"
+    error_message = "The api must give the Fit version to the jobs"
+  }
+
+  assert {
+    condition     = !contains(keys(aws_lambda_function.worker.environment[0].variables), "FIT_VERSION") && !contains(keys(aws_lambda_function.extract.environment[0].variables), "FIT_VERSION")
+    error_message = "The worker reads the Fit version from the job, so it never gets the variable"
+  }
+}
+
+run "fit_version_must_be_v2_or_v3" {
+  command = plan
+
+  variables {
+    fit_version = "v4"
+  }
+
+  expect_failures = [var.fit_version]
 }
 
 run "settings_reach_the_functions_without_turning_the_engine_on" {

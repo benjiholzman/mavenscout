@@ -115,6 +115,17 @@ variable "engine_fit_model" {
   default     = "claude-haiku-5-5"
 }
 
+variable "engine_fit_version" {
+  description = "Fit the API gives to every job: v2 is the earlier Fit on the top fragments, v3 is the Fit of the fixed ranges on the whole profile. Keep v2 until the customer approves the six ranges, then change it to v3 in a pull request"
+  type        = string
+  default     = "v2"
+
+  validation {
+    condition     = contains(["v2", "v3"], var.engine_fit_version)
+    error_message = "engine_fit_version must be v2 or v3."
+  }
+}
+
 variable "engine_text_model" {
   description = "Model id the API gives to every job for summaries. Claude Sonnet 5.5 since 2026-12-03, the text model of the Claude set. The Amazon set is us.amazon.ergo-1.0, which was left out after it was measured on 2026-12-03: its reasoning cannot be turned off and used the whole token limit on the extraction and on 3 of 5 summaries. Extraction has its own variable, extract_model"
   type        = string

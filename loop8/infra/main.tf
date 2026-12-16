@@ -105,6 +105,7 @@ module "engine_api" {
 
   # Settings the API gives to every job
   fit_model   = var.engine_fit_model
+  fit_version = var.engine_fit_version
   text_model  = var.engine_text_model
   embed_model = var.engine_embed_model
 }
